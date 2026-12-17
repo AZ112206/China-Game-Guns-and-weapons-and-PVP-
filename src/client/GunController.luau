@@ -179,7 +179,9 @@ local function startCursorAim()
 			return
 		end
 		UserInputService.MouseBehavior = Enum.MouseBehavior.Default
-		UserInputService.MouseIconEnabled = true
+		-- The gun cursor replaces the arrow: it rides the free-moving mouse
+		-- pixel while the default cursor stays hidden.
+		UserInputService.MouseIconEnabled = false
 	end)
 end
 

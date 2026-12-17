@@ -49,12 +49,15 @@ local function update()
 	end
 	local inset = GuiService:GetGuiInset()
 
-	if aiming then
-		showDot(camera.ViewportSize * 0.5 - inset)
-		return
-	end
+	-- Cursor-aim first: while RMB aiming in third person the gun cursor pops
+	-- up at the OS cursor's pixel ("like in first person" — the crosshair is
+	-- the pointer). Only the center-lock (first-person ADS) checks `aiming`.
 	if shootCursor then
 		showDot(shootCursor)
+		return
+	end
+	if aiming then
+		showDot(camera.ViewportSize * 0.5 - inset)
 		return
 	end
 	if firstPerson(camera) then
