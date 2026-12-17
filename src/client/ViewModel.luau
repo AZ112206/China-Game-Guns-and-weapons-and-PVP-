@@ -30,19 +30,25 @@ local R6_ARMS = { "Right Arm", "Left Arm" }
 local LEFT_HAND_RELATIVE = CFrame.new(0.03, -0.5, 0.1) * CFrame.Angles(0, math.rad(180), 0)
 -- Wrist -> elbow directions in camera space (right, down, back); the aim
 -- variants tuck the arms steeper under the sight line while ADSing.
+-- Sealed-chasing constants: chain segments bury into each other (no wedge
+-- holes at bent joints) and stretch so sleeves run off the bottom screen edge
+-- instead of ending mid-air.
+local JOINT_OVERLAP = 0.3
+local CHAIN_STRETCH = 1.8
+local CAP_TUCK = 0.12 -- how far a wrist cap sinks into its junction
 local FOREARM_DIR_RIGHT = Vector3.new(0.3, -1.0, 0.65).Unit
 local FOREARM_DIR_LEFT = Vector3.new(-0.3, -1.0, 0.65).Unit
 local UPPERARM_DIR_RIGHT = Vector3.new(0.35, -0.95, 0.7).Unit
 local UPPERARM_DIR_LEFT = Vector3.new(-0.35, -0.95, 0.7).Unit
-local FOREARM_DIR_RIGHT_AIM = Vector3.new(0.15, -1.0, 0.4).Unit
+local FOREARM_DIR_RIGHT_AIM = Vector3.new(0.45, -1.0, 0.35).Unit
 local FOREARM_DIR_LEFT_AIM = Vector3.new(-0.15, -1.0, 0.4).Unit
-local UPPERARM_DIR_RIGHT_AIM = Vector3.new(0.18, -0.95, 0.45).Unit
+local UPPERARM_DIR_RIGHT_AIM = Vector3.new(0.5, -0.95, 0.4).Unit
 local UPPERARM_DIR_LEFT_AIM = Vector3.new(-0.18, -0.95, 0.45).Unit
 
 type ArmEntry = {
 	part: BasePart,
 	source: BasePart?, -- live rig part, for mirrored entries
-	kind: "mirror" | "fixed" | "synth",
+	kind: "mirror" | "fixed" | "synth" | "cap",
 	anchor: BasePart?, -- hand/segment clone the chain hangs from, for synth
 	dirCamera: Vector3?, -- wrist -> elbow direction at hip, camera space
 	dirAim: Vector3?, -- tuck variant while aiming, camera space
@@ -83,17 +89,36 @@ end
 
 -- Camera-anchored clones must not drag along joints that point at the live
 -- rig; they are repositioned every frame instead. Avatar arms read huge
--- against a two-stud pistol, so the clones scale down to viewmodel size.
+-- against a two-stud pistol, so the clones scale down to viewmodel size; the
+-- chain segments additionally stretch along the limb so sleeves reach past
+-- the bottom screen edge.
 local VIEWMODEL_ARM_SCALE = 0.45
 
-local function cloneArmPart(source: BasePart): BasePart
+-- A short buried cylinder at each wrist seam: the hand's rotated pose leaves
+-- tiny triangular gaps against the flat forearm end, and the cap fills them.
+-- It sits fully inside the junction, colored to the outfit so nothing shows.
+local function makeWristCap(handClone: BasePart, sourceSegment: BasePart?, dirCamera: Vector3, dirAim: Vector3): ArmEntry
+	local cap = Instance.new("Part")
+	cap.Name = "FirstPersonWristCap" .. handClone.Name
+	cap.Size = Vector3.new(handClone.Size.X * 0.75, 0.5, handClone.Size.Z * 0.75)
+	cap.Color = handClone.Color:Lerp(sourceSegment and sourceSegment.Color or handClone.Color, 0.5)
+	cap.Material = Enum.Material.SmoothPlastic
+	cap.Anchored = true
+	cap.CanCollide = false
+	cap.CanQuery = false
+	cap.CanTouch = false
+	cap.CastShadow = false
+	cap.Massless = true
+	return { part = cap, kind = "cap", dirCamera = dirCamera, dirAim = dirAim }
+end
+
+local function cloneArmPart(source: BasePart, stretchY: number?): BasePart
 	local clone = source:Clone()
 	clone.Name = "FirstPerson" .. source.Name
-	clone.Size = clone.Size * VIEWMODEL_ARM_SCALE
+	clone.Size = Vector3.new(clone.Size.X * VIEWMODEL_ARM_SCALE, clone.Size.Y * VIEWMODEL_ARM_SCALE * (stretchY or 1), clone.Size.Z * VIEWMODEL_ARM_SCALE)
 	clone.Anchored = true
 	clone.CanCollide = false
 	clone.CanQuery = false
-	clone.CanTouch = false
 	clone.CanTouch = false
 	clone.CastShadow = false
 	clone.Massless = true
@@ -156,7 +181,11 @@ local function update(dt: number)
 					local dirHip = entry.dirCamera or Vector3.new(0, -1, 0)
 					local dirLocal = dirHip:Lerp(entry.dirAim or dirHip, aimAlpha)
 					local dirWorld = camera.CFrame:VectorToWorldSpace(dirLocal)
-					local center = wrist.Position + dirWorld * (entry.part.Size.Y / 2 - 0.05)
+					-- Segments bury JOINT_OVERLAP into the part before them,
+					-- sealing the V-notch that bent joints would otherwise open;
+					-- wrist caps sink in only slightly (they sit at the seam).
+					local reach = entry.part.Size.Y / 2 - (if entry.kind == "cap" then CAP_TUCK else JOINT_OVERLAP)
+					local center = wrist.Position + dirWorld * reach
 					-- Rig parts extend along +Y from wrist toward elbow.
 					entry.part.CFrame = CFrame.lookAt(center, wrist.Position) * CFrame.Angles(math.rad(90), 0, 0)
 				end
@@ -224,11 +253,15 @@ function ViewModel.Show(equipped: Tool)
 			handClone.Parent = built
 			table.insert(armParts, { part = handClone, source = rightHand, kind = "mirror" })
 
-			local forearm = cloneArmPart(character:FindFirstChild("RightLowerArm"))
+			local forearmSource = character:FindFirstChild("RightLowerArm")
+			local forearm = cloneArmPart(forearmSource, CHAIN_STRETCH)
 			forearm.Parent = built
 			table.insert(armParts, { part = forearm, kind = "synth", anchor = handClone, dirCamera = FOREARM_DIR_RIGHT, dirAim = FOREARM_DIR_RIGHT_AIM })
+			local rightCap = makeWristCap(handClone, forearmSource, FOREARM_DIR_RIGHT, FOREARM_DIR_RIGHT_AIM)
+			rightCap.part.Parent = built
+			table.insert(armParts, rightCap)
 
-			local upper = cloneArmPart(upperRight)
+			local upper = cloneArmPart(upperRight, CHAIN_STRETCH)
 			upper.Parent = built
 			table.insert(armParts, { part = upper, kind = "synth", anchor = forearm, dirCamera = UPPERARM_DIR_RIGHT, dirAim = UPPERARM_DIR_RIGHT_AIM })
 
@@ -239,11 +272,14 @@ function ViewModel.Show(equipped: Tool)
 				leftHandClone.Parent = built
 				table.insert(armParts, { part = leftHandClone, kind = "fixed", relative = LEFT_HAND_RELATIVE })
 
-				local leftForearm = cloneArmPart(lowerLeft)
+				local leftForearm = cloneArmPart(lowerLeft, CHAIN_STRETCH)
 				leftForearm.Parent = built
 				table.insert(armParts, { part = leftForearm, kind = "synth", anchor = leftHandClone, dirCamera = FOREARM_DIR_LEFT, dirAim = FOREARM_DIR_LEFT_AIM })
+				local leftCap = makeWristCap(leftHandClone, lowerLeft, FOREARM_DIR_LEFT, FOREARM_DIR_LEFT_AIM)
+				leftCap.part.Parent = built
+				table.insert(armParts, leftCap)
 
-				local leftUpper = cloneArmPart(character:FindFirstChild("LeftUpperArm"))
+				local leftUpper = cloneArmPart(character:FindFirstChild("LeftUpperArm"), CHAIN_STRETCH)
 				leftUpper.Parent = built
 				table.insert(armParts, { part = leftUpper, kind = "synth", anchor = leftForearm, dirCamera = UPPERARM_DIR_LEFT, dirAim = UPPERARM_DIR_LEFT_AIM })
 			end
