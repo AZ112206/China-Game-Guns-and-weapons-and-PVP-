@@ -26,11 +26,9 @@ local FIELD_OF_VIEW_AIM_THIRD = 62
 local FIELD_OF_VIEW_AIM_FIRST = 50
 local FIELD_OF_VIEW_SPEED = 8
 
--- Cursor-aim shooting: how fast the orbit camera follows the mouse.
-local ORBIT_SPEED = 0.005
-local ORBIT_PITCH_LIMIT = 0.7 -- radians; about +-40 degrees
-local ORBIT_MIN_HEIGHT = 1.2 -- studs the camera stays above the terrain
-local SHOOT_BIND = "QingShootCamera"
+-- RMB aim: the cursor is freed for aiming and firing; the camera itself
+-- stays with the default scripts (bind only re-asserts the mouse state).
+local SHOOT_BIND = "QingCursorAim"
 
 local player = Players.LocalPlayer
 local GunController = {}
@@ -44,8 +42,8 @@ local shooting = false
 local lastFire = 0
 local fireRemote: RemoteEvent? = nil
 local baseGrip: CFrame? = nil
-local aimMode: string? = nil -- "center" = RMB locked aim, "cursor" = LMB shoot mode
-local orbit: { distance: number, yaw: number, pitch: number }? = nil
+local aimMode: string? = nil -- "cursor" = RMB cursor-aim in third person
+local characterConnections: { RBXScriptConnection } = {}
 local characterConnections: { RBXScriptConnection } = {}
 
 local function isThirdPerson(): boolean
@@ -168,68 +166,28 @@ local function endFollow()
 	end
 end
 
--- Third-person shoot mode: a free cursor the mouse can drag the camera with,
--- since Roblox stops auto-rotating the camera once the mouse is unlocked.
-local function startShooting()
+-- Third-person aim: frees the cursor so the aim and shots follow it while
+-- the camera itself stays put (no takeover). Re-asserted every frame because
+-- the default camera resets the mouse state.
+local function startCursorAim()
 	if shooting then
 		return
 	end
-	local character = player.Character
-	local root = character and character:FindFirstChild("HumanoidRootPart")
-	local camera = workspace.CurrentCamera
-	if not (root and root:IsA("BasePart") and camera) then
-		return
-	end
-	local look = camera.CFrame.LookVector
 	shooting = true
-	orbit = {
-		distance = (camera.CFrame.Position - root.Position).Magnitude,
-		yaw = math.atan2(-look.X, -look.Z),
-		pitch = math.asin(math.clamp(look.Y, -1, 1)),
-	}
 	RunService:BindToRenderStep(SHOOT_BIND, Enum.RenderPriority.Camera.Value + 1, function()
-		local activeOrbit = orbit
-		local activeRoot = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-		local camera = workspace.CurrentCamera
-		if not (shooting and activeOrbit and activeRoot and activeRoot:IsA("BasePart") and camera) then
+		if not shooting then
 			return
 		end
-
-		local delta = UserInputService:GetMouseDelta()
-		activeOrbit.yaw -= delta.X * ORBIT_SPEED
-		activeOrbit.pitch = math.clamp(activeOrbit.pitch - delta.Y * ORBIT_SPEED, -ORBIT_PITCH_LIMIT, ORBIT_PITCH_LIMIT)
-
-		local cosPitch = math.cos(activeOrbit.pitch)
-		local dir = Vector3.new(-math.sin(activeOrbit.yaw) * cosPitch, math.sin(activeOrbit.pitch), -math.cos(activeOrbit.yaw) * cosPitch)
-		local distance = activeOrbit.distance
-		local params = RaycastParams.new()
-		params.FilterType = Enum.RaycastFilterType.Exclude
-		params.FilterDescendantsInstances = { player.Character, camera }
-		local hit = workspace:Raycast(activeRoot.Position, dir * distance, params)
-		if hit then
-			-- Pull in when terrain or props would swallow the camera.
-			distance = math.max((hit.Position - activeRoot.Position).Magnitude * 0.9, 2)
-		end
-		local position = activeRoot.Position + dir * distance
-		-- Clamp above the terrain so a steep pitch can't dive underground.
-		local ground = workspace:Raycast(position + Vector3.new(0, 60, 0), Vector3.new(0, -120, 0), params)
-		if ground and position.Y - ORBIT_MIN_HEIGHT < ground.Position.Y then
-			position = Vector3.new(position.X, ground.Position.Y + ORBIT_MIN_HEIGHT, position.Z)
-		end
-		camera.CFrame = CFrame.lookAt(position, position + dir)
-
-		-- Re-asserted every frame because the default camera resets it.
 		UserInputService.MouseBehavior = Enum.MouseBehavior.Default
 		UserInputService.MouseIconEnabled = true
 	end)
 end
 
-local function stopShooting()
+local function stopCursorAim()
 	if not shooting then
 		return
 	end
 	shooting = false
-	orbit = nil
 	RunService:UnbindFromRenderStep(SHOOT_BIND)
 	UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
 	UserInputService.MouseIconEnabled = false
@@ -294,7 +252,7 @@ local function unequip(tool: Tool)
 		return
 	end
 	moving, aiming, firing = false, false, false
-	stopShooting()
+	stopCursorAim()
 	endFollow()
 	current = nil
 	currentConfig = nil
@@ -348,19 +306,22 @@ function GunController.Start()
 	aim.Pressed:Connect(function()
 		if current then
 			setAiming(true)
+			-- Third-person aim frees the cursor (aim + shots follow it) without
+			-- touching the camera; first person keeps the viewmodel ADS.
+			if isThirdPerson() then
+				startCursorAim()
+			end
 		end
 	end)
 	aim.Released:Connect(function()
 		if current then
 			setAiming(false)
+			stopCursorAim()
 		end
 	end)
 	fire.Pressed:Connect(function()
 		if current then
 			firing = true
-			if isThirdPerson() then
-				startShooting()
-			end
 			GunUIBuilder.SetCrosshairState(moving, aiming, firing)
 			-- Fire immediately, then keep firing at the weapon's rate while held.
 			task.spawn(function()
@@ -378,7 +339,6 @@ function GunController.Start()
 	fire.Released:Connect(function()
 		if current then
 			firing = false
-			stopShooting()
 			GunUIBuilder.SetCrosshairState(moving, aiming, firing)
 		end
 	end)
@@ -391,15 +351,11 @@ function GunController.Start()
 			GunUIBuilder.SetCrosshairState(moving, aiming, firing)
 		end
 
-		-- Third-person aiming: RMB locks onto the screen-center, LMB aims at
-		-- the cursor while its shoot mode orbits the camera. RMB wins.
+		-- Third-person aim follows the cursor (RMB frees it); the camera stays
+		-- with the default scripts. Firing never changes the view.
 		local mode: string? = nil
-		if current and isThirdPerson() and humanoid then
-			if aiming then
-				mode = "center"
-			elseif shooting then
-				mode = "cursor"
-			end
+		if current and aiming and isThirdPerson() and humanoid then
+			mode = "cursor"
 		end
 		if mode ~= aimMode then
 			if aimMode then
