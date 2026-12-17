@@ -28,14 +28,14 @@ export type HUDReferences = {
 	ReloadBadge: Frame,
 	DropBadge: Frame,
 	Crosshair: Frame,
-	CrosshairTicks: { Frame },
+	AimDot: Frame,
+	Ticks: { Frame },
 }
 
 local currentHUD: HUDReferences? = nil
 local currentMaxAmmo: number? = nil
 local reloadTween: Tween? = nil
 local reloadPulse: Tween? = nil
-local crosshairTweens: { Tween } = {}
 local moving = false
 local aiming = false
 local firing = false
@@ -85,10 +85,6 @@ local function cancelAnimations()
 		reloadPulse:Cancel()
 		reloadPulse = nil
 	end
-	for _, tween in crosshairTweens do
-		tween:Cancel()
-	end
-	table.clear(crosshairTweens)
 end
 
 local function requireHUD(): HUDReferences
@@ -147,19 +143,6 @@ local function updateReloadBadge(hud: HUDReferences)
 		end
 		setBadgeActive(hud.ReloadBadge, reloading)
 	end
-end
-
--- Four ticks extend outwards from a zero-sized screen-center container.
-local function tickPosition(index: number, gap: number): UDim2
-	local distance = gap + Style.Animation.CrosshairTickLength / 2
-	if index == 1 then
-		return UDim2.fromOffset(0, -distance)
-	elseif index == 2 then
-		return UDim2.fromOffset(distance, 0)
-	elseif index == 3 then
-		return UDim2.fromOffset(0, distance)
-	end
-	return UDim2.fromOffset(-distance, 0)
 end
 
 local GunUIBuilder = {}
@@ -279,19 +262,27 @@ function GunUIBuilder.CreateHUD(parent: Instance): HUDReferences
 	local reloadBadge = makeControl(controls, UDim2.fromScale(2 / 4, 0), Style.Keybinds.Reload.Key, Style.Keybinds.Reload.Action, 28)
 	local dropBadge = makeControl(controls, UDim2.fromScale(3 / 4, 0), Style.Keybinds.Drop.Key, Style.Keybinds.Drop.Action, 26)
 
-	-- Crosshair uses the same safe-area coordinate space as the card.
+	-- Aim dot sits wherever the controller projects the gun's aim point.
 	local crosshair = makeFrame("Crosshair", screen, UDim2.fromScale(0.5, 0.5), UDim2.fromOffset(0, 0))
+	crosshair.AnchorPoint = Vector2.new(0.5, 0.5)
+	local dot = makeFrame("AimDot", crosshair, UDim2.fromScale(0.5, 0.5), UDim2.fromOffset(9, 9))
+	dot.AnchorPoint = Vector2.new(0.5, 0.5)
+	dot.BackgroundColor3 = Style.Colors.Parchment
+	dot.BackgroundTransparency = 0.05
+	outline(dot, Style.Colors.Brass, 0.25)
+	local dotCorner = Instance.new("UICorner")
+	dotCorner.CornerRadius = UDim.new(1, 0)
+	dotCorner.Parent = dot
+
+	-- Four ticks around the dot; SetCrosshairState resizes and spreads them.
 	local ticks: { Frame } = {}
 	for index = 1, 4 do
-		local vertical = index == 1 or index == 3
-		local tick = makeFrame("Tick" .. index, crosshair, tickPosition(index, Style.Animation.CrosshairRestGap), UDim2.fromOffset(
-			if vertical then Style.Animation.CrosshairTickThickness else Style.Animation.CrosshairTickLength,
-			if vertical then Style.Animation.CrosshairTickLength else Style.Animation.CrosshairTickThickness
-		))
-		tick.AnchorPoint = Vector2.new(0.5, 0.5)
+		local tick = makeFrame("Tick" .. index, crosshair, UDim2.fromOffset(0, 0), UDim2.fromOffset(0, 0))
 		tick.BackgroundColor3 = Style.Colors.Parchment
 		tick.BackgroundTransparency = 0.05
-		outline(tick, Style.Colors.Brass, 0.25)
+		local tickCorner = Instance.new("UICorner")
+		tickCorner.CornerRadius = UDim.new(1, 0)
+		tickCorner.Parent = tick
 		table.insert(ticks, tick)
 	end
 
@@ -313,7 +304,8 @@ function GunUIBuilder.CreateHUD(parent: Instance): HUDReferences
 		ReloadBadge = reloadBadge,
 		DropBadge = dropBadge,
 		Crosshair = crosshair,
-		CrosshairTicks = ticks,
+		AimDot = dot,
+		Ticks = ticks,
 	}
 	currentHUD = hud
 	screen.Parent = parent
@@ -410,6 +402,32 @@ function GunUIBuilder.SetReloadProgress(alpha: number, isReloading: boolean)
 	tween:Play()
 end
 
+-- Ticks sit around the dot; the gap widens with movement and fire and
+-- collapses to a tight ring while aiming. The Crosshair frame is a zero-size
+-- container centered on the aim point, so offsets are relative to its center.
+local function layoutCrosshair(hud: HUDReferences)
+	local animation = Style.Animation
+	local gap = animation.CrosshairRestGap
+	if firing then
+		gap += animation.CrosshairFireExpansion
+	end
+	if moving then
+		gap += animation.CrosshairMoveExpansion
+	end
+	if aiming then
+		gap -= animation.CrosshairAimReduction
+	end
+	local thickness, length = animation.CrosshairTickThickness, animation.CrosshairTickLength
+	hud.Ticks[1].Size = UDim2.fromOffset(thickness, length)
+	hud.Ticks[1].Position = UDim2.fromOffset(-thickness / 2, -(gap + length))
+	hud.Ticks[2].Size = UDim2.fromOffset(thickness, length)
+	hud.Ticks[2].Position = UDim2.fromOffset(-thickness / 2, gap)
+	hud.Ticks[3].Size = UDim2.fromOffset(length, thickness)
+	hud.Ticks[3].Position = UDim2.fromOffset(-(gap + length), -thickness / 2)
+	hud.Ticks[4].Size = UDim2.fromOffset(length, thickness)
+	hud.Ticks[4].Position = UDim2.fromOffset(gap, -thickness / 2)
+end
+
 -- The controller owns input and must set isFiring back to false after a shot.
 function GunUIBuilder.SetCrosshairState(isMoving: boolean, isAiming: boolean, isFiring: boolean)
 	local hud = requireHUD()
@@ -419,27 +437,7 @@ function GunUIBuilder.SetCrosshairState(isMoving: boolean, isAiming: boolean, is
 	firing = isFiring
 	setBadgeActive(hud.AimBadge, aiming)
 	setBadgeActive(hud.FireBadge, firing)
-	local gap = Style.Animation.CrosshairRestGap
-	if isAiming then
-		gap -= Style.Animation.CrosshairAimReduction
-	end
-	if isMoving then
-		gap += Style.Animation.CrosshairMoveExpansion
-	end
-	if isFiring then
-		gap += Style.Animation.CrosshairFireExpansion
-	end
-	for _, tween in crosshairTweens do
-		tween:Cancel()
-	end
-	table.clear(crosshairTweens)
-	for index, tick in hud.CrosshairTicks do
-		local tween = TweenService:Create(tick, TweenInfo.new(Style.Animation.CrosshairDuration, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-			Position = tickPosition(index, gap),
-		})
-		table.insert(crosshairTweens, tween)
-		tween:Play()
-	end
+	layoutCrosshair(hud)
 end
 
 -- Aim changes preserve the movement and firing states supplied by the controller.
@@ -453,6 +451,20 @@ function GunUIBuilder.SetVisible(isVisible: boolean)
 	local hud = requireHUD()
 	assert(type(isVisible) == "boolean", "GunUIBuilder: isVisible must be a boolean")
 	hud.ScreenGui.Enabled = isVisible
+end
+
+-- Move the aim dot to a screen position (viewport pixels, top-left origin).
+function GunUIBuilder.SetAimDotPosition(screenPos: Vector2)
+	local hud = requireHUD()
+	assert(typeof(screenPos) == "Vector2", "GunUIBuilder: screenPos must be a Vector2")
+	hud.Crosshair.Position = UDim2.fromOffset(screenPos.X, screenPos.Y)
+end
+
+-- Show or hide the aim dot independently of the card.
+function GunUIBuilder.SetAimDotVisible(visible: boolean)
+	local hud = requireHUD()
+	assert(type(visible) == "boolean", "GunUIBuilder: visible must be a boolean")
+	hud.Crosshair.Visible = visible
 end
 
 return GunUIBuilder

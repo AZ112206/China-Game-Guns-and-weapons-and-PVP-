@@ -6,7 +6,9 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
 local GunUIBuilder = require(ReplicatedStorage.Shared.WeaponConfigs["Gun UI"].GunUIBuilder)
+local GunSetup = require(ReplicatedStorage.Shared.WeaponConfigs.GunSetup)
 local ViewModel = require(script.Parent.ViewModel)
+local AimIndicator = require(script.Parent.AimIndicator)
 
 local CLASS_FOLDERS: { [string]: GunUIBuilder.WeaponClass } = {
 	Pistols = "Pistol",
@@ -23,7 +25,56 @@ local current: Tool? = nil
 local moving = false
 local aiming = false
 local firing = false
+local baseGrip: CFrame? = nil
+local aimApplied = false
 local characterConnections: { RBXScriptConnection } = {}
+
+local function isThirdPerson(): boolean
+	local attribute = player:GetAttribute("FirstPerson")
+	if attribute ~= nil then
+		return not attribute
+	end
+	local camera = workspace.CurrentCamera
+	return camera == nil or (camera.CFrame.Position - camera.Focus.Position).Magnitude >= 1
+end
+
+-- Vertical muzzle convergence toward the crosshair; horizontal alignment comes
+-- from the root being yawed to the camera while aiming.
+local function aimPitch(tool: Tool): number?
+	local camera = workspace.CurrentCamera
+	local mesh = tool:FindFirstChild("geometry_0")
+	if not (camera and mesh and mesh:IsA("MeshPart")) then
+		return nil
+	end
+	local spec = GunSetup.GetSpec(tool.Name)
+	local direction = if spec.Flip then -1 else 1
+	local muzzle = mesh.CFrame * CFrame.new(direction * mesh.Size.X / 2, 0, 0)
+
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = { player.Character, workspace.CurrentCamera }
+	local look = camera.CFrame.LookVector
+	local hit = workspace:Raycast(camera.CFrame.Position, look * 500, params)
+	local target = if hit then hit.Position else camera.CFrame.Position + look * 500
+
+	local toTarget = target - muzzle.Position
+	local flat = Vector3.new(toTarget.X, 0, toTarget.Z)
+	if flat.Magnitude < 0.5 then
+		return nil
+	end
+	return math.clamp(math.atan2(toTarget.Y, flat.Magnitude), -1.05, 1.05)
+end
+
+local function restoreHold()
+	if current and baseGrip then
+		current.Grip = baseGrip
+	end
+	local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	if humanoid then
+		humanoid.AutoRotate = true
+	end
+	baseGrip = nil
+end
 
 local function findMagazine(gunName: string): (number?, GunUIBuilder.WeaponClass?)
 	local configs = ReplicatedStorage.Shared.WeaponConfigs
@@ -57,6 +108,7 @@ local function setAiming(value: boolean)
 	aiming = value
 	GunUIBuilder.SetAiming(value)
 	ViewModel.SetAiming(value)
+	AimIndicator.SetAiming(value)
 end
 
 local function equip(tool: Tool)
@@ -67,20 +119,26 @@ local function equip(tool: Tool)
 	end
 	current = tool
 	moving, aiming, firing = false, false, false
+	baseGrip = tool.Grip
+	aimApplied = false
 	GunUIBuilder.SetWeapon(string.upper(tool.Name), class, magazine)
 	GunUIBuilder.UpdateAmmo(magazine, PLACEHOLDER_RESERVE)
 	GunUIBuilder.SetVisible(true)
 	ViewModel.Show(tool)
+	AimIndicator.Start(tool)
 end
 
 local function unequip(tool: Tool)
 	if tool ~= current then
 		return
 	end
-	current = nil
 	moving, aiming, firing = false, false, false
+	restoreHold()
+	current = nil
+	aimApplied = false
 	GunUIBuilder.SetVisible(false)
 	ViewModel.Hide()
+	AimIndicator.Stop()
 end
 
 local function watchCharacter(character: Model)
@@ -152,6 +210,41 @@ function GunController.Start()
 		if current and isMoving ~= moving then
 			moving = isMoving
 			GunUIBuilder.SetCrosshairState(moving, aiming, firing)
+		end
+
+		-- Third-person hold-aim: face the camera and converge the muzzle on the
+		-- crosshair; first-person aiming is handled by the viewmodel instead.
+		local follow = current ~= nil and aiming and isThirdPerson() and humanoid ~= nil
+		if follow ~= aimApplied then
+			aimApplied = follow
+			if follow then
+				humanoid.AutoRotate = false
+			else
+				if humanoid then
+					humanoid.AutoRotate = true
+				end
+				if current and baseGrip then
+					current.Grip = baseGrip
+				end
+			end
+		end
+		if aimApplied and current and humanoid then
+			local character = player.Character
+			local root = character and character:FindFirstChild("HumanoidRootPart")
+			local camera = workspace.CurrentCamera
+			if root and root:IsA("BasePart") and camera then
+				local look = camera.CFrame.LookVector
+				local flat = Vector3.new(look.X, 0, look.Z)
+				if flat.Magnitude > 0.01 then
+					root.CFrame = CFrame.lookAt(root.Position, root.Position + flat.Unit)
+				end
+			end
+			local pitch = aimPitch(current)
+			if pitch and baseGrip then
+				-- Right-multiplied Y rotations raise the muzzle, so a target
+				-- below the muzzle needs the negated elevation.
+				current.Grip = baseGrip * CFrame.Angles(-pitch, 0, 0)
+			end
 		end
 	end)
 
