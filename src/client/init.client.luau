@@ -1,1 +1,4 @@
-print("Hello world, from client!")
+--!strict
+
+require(script.PickupPrompt).Start()
+require(script.GunController).Start()

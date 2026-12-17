@@ -1,0 +1,191 @@
+--!strict
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerStorage = game:GetService("ServerStorage")
+local Workspace = game:GetService("Workspace")
+
+local GunSetup = require(ReplicatedStorage.Shared.WeaponConfigs.GunSetup)
+
+local PICKUP_DISTANCE = 8
+local PICKUP_HOLD_SECONDS = 0.8
+local DROP_COOLDOWN = 0.5
+local DROP_HOVER = 1.3
+
+local templates = Instance.new("Folder")
+templates.Name = "GunTemplates"
+local livePickups = Instance.new("Folder")
+livePickups.Name = "GunPickupsLive"
+local lastDrop: { [Player]: number } = {}
+
+local GunService = {}
+
+local function aliveParts(player: Player): (Model?, BasePart?)
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if character and root and root:IsA("BasePart") and humanoid and humanoid.Health > 0 then
+		return character, root
+	end
+	return nil, nil
+end
+
+local function holdsGun(player: Player, gunName: string): boolean
+	local backpack = player:FindFirstChildOfClass("Backpack")
+	return (backpack ~= nil and backpack:FindFirstChild(gunName) ~= nil)
+		or (player.Character ~= nil and player.Character:FindFirstChild(gunName) ~= nil)
+end
+
+-- Builds a floating display copy of a gun; the Tool itself is only handed out on pickup.
+local function spawnPickup(gunName: string, handleCFrame: CFrame): boolean
+	local template = templates:FindFirstChild(gunName)
+	if not (template and template:IsA("Tool")) then
+		return false
+	end
+	local handle = template:FindFirstChild("Handle")
+	local source = template:FindFirstChild("geometry_0")
+	if not (handle and handle:IsA("BasePart") and source and source:IsA("MeshPart")) then
+		return false
+	end
+
+	local mesh = source:Clone()
+	mesh.CFrame = handleCFrame * handle.CFrame:ToObjectSpace(source.CFrame)
+	mesh.Anchored = true
+	mesh.CanCollide = false
+	mesh.CanTouch = false
+
+	local model = Instance.new("Model")
+	model.Name = gunName .. " Pickup"
+	mesh.Parent = model
+	model.PrimaryPart = mesh
+
+	local gunClass = template:GetAttribute("GunClass")
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.ObjectText = gunName
+	prompt.ActionText = "Pick Up"
+	prompt.KeyboardKeyCode = Enum.KeyCode.E
+	prompt.HoldDuration = PICKUP_HOLD_SECONDS
+	prompt.MaxActivationDistance = PICKUP_DISTANCE
+	prompt.RequiresLineOfSight = false
+	prompt.Style = Enum.ProximityPromptStyle.Custom
+	prompt:SetAttribute("GunName", gunName)
+	prompt:SetAttribute("GunClass", gunClass)
+	prompt.Parent = mesh
+
+	prompt.Triggered:Connect(function(player)
+		local _, root = aliveParts(player)
+		local backpack = player:FindFirstChildOfClass("Backpack")
+		if not (root and backpack) or model.Parent == nil or holdsGun(player, gunName) then
+			return
+		end
+		-- Slack over the prompt range covers latency between the client prompt and this check.
+		if (root.Position - mesh.Position).Magnitude > PICKUP_DISTANCE + 6 then
+			return
+		end
+		model:Destroy()
+		template:Clone().Parent = backpack
+	end)
+
+	model.Parent = livePickups
+	return true
+end
+
+local function dropEquippedGun(player: Player)
+	local now = os.clock()
+	if now - (lastDrop[player] or 0) < DROP_COOLDOWN then
+		return
+	end
+	local character, root = aliveParts(player)
+	if not character or not root then
+		return
+	end
+	local tool = character:FindFirstChildOfClass("Tool")
+	if not tool or not tool:GetAttribute("IsGun") then
+		return
+	end
+
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = { character, livePickups }
+	local origin = (root.CFrame * CFrame.new(0, 0, -3)).Position
+	local hit = Workspace:Raycast(origin, Vector3.new(0, -12, 0), params)
+	local ground = if hit then hit.Position else origin - Vector3.new(0, 2.5, 0)
+
+	local yaw = math.rad(root.Orientation.Y)
+	if spawnPickup(tool.Name, CFrame.new(ground + Vector3.new(0, DROP_HOVER, 0)) * CFrame.Angles(0, yaw, 0)) then
+		lastDrop[player] = now
+		tool:Destroy()
+	end
+end
+
+-- Dying would otherwise delete carried guns for good, so they fall as pickups.
+local function dropOnDeath(player: Player, character: Model)
+	local humanoid = character:WaitForChild("Humanoid", 10)
+	local root = character:WaitForChild("HumanoidRootPart", 10)
+	if not (humanoid and humanoid:IsA("Humanoid") and root and root:IsA("BasePart")) then
+		return
+	end
+	humanoid.Died:Connect(function()
+		local backpack = player:FindFirstChildOfClass("Backpack")
+		local carried: { Instance } = character:GetChildren()
+		if backpack then
+			table.move(backpack:GetChildren(), 1, #backpack:GetChildren(), #carried + 1, carried)
+		end
+		local dropped = 0
+		for _, item in carried do
+			if item:IsA("Tool") and item:GetAttribute("IsGun") then
+				dropped += 1
+				local fan = CFrame.Angles(0, dropped * 1.3, 0) * CFrame.new(0, 0, -2)
+				spawnPickup(item.Name, CFrame.new(root.Position + fan.Position))
+			end
+		end
+	end)
+end
+
+function GunService.Start()
+	local source = Workspace:FindFirstChild("GunPickups")
+	templates.Parent = ServerStorage
+	livePickups.Parent = Workspace
+
+	local remotes = Instance.new("Folder")
+	remotes.Name = "GunRemotes"
+	local dropRemote = Instance.new("RemoteEvent")
+	dropRemote.Name = "DropGun"
+	dropRemote.Parent = remotes
+	remotes.Parent = ReplicatedStorage
+	dropRemote.OnServerEvent:Connect(dropEquippedGun)
+
+	if source then
+		for _, tool in source:GetChildren() do
+			local handle = tool:FindFirstChild("Handle")
+			if tool:IsA("Tool") and handle and handle:IsA("BasePart") then
+				local gunName = string.gsub(tool.Name, " Pickup$", "")
+				local origin = handle.CFrame
+				local template = tool:Clone()
+				template.Name = gunName
+				GunSetup.Prepare(template)
+				template.Parent = templates
+				tool:Destroy()
+				spawnPickup(gunName, origin)
+			end
+		end
+	end
+
+	local function track(player: Player)
+		player.CharacterAdded:Connect(function(character)
+			dropOnDeath(player, character)
+		end)
+		if player.Character then
+			task.spawn(dropOnDeath, player, player.Character)
+		end
+	end
+	Players.PlayerAdded:Connect(track)
+	for _, player in Players:GetPlayers() do
+		track(player)
+	end
+	Players.PlayerRemoving:Connect(function(player)
+		lastDrop[player] = nil
+	end)
+end
+
+return GunService

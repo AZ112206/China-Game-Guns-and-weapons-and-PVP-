@@ -26,6 +26,7 @@ export type HUDReferences = {
 	FireBadge: Frame,
 	AimBadge: Frame,
 	ReloadBadge: Frame,
+	DropBadge: Frame,
 	Crosshair: Frame,
 	CrosshairTicks: { Frame },
 }
@@ -106,7 +107,7 @@ end
 
 -- Keycaps are visual indicators only; no input is captured by this module.
 local function makeControl(parent: Instance, position: UDim2, key: string, action: string, keyWidth: number): Frame
-	local group = makeFrame(action .. "Control", parent, position, UDim2.new(1 / 3, 0, 1, 0))
+	local group = makeFrame(action .. "Control", parent, position, UDim2.new(1 / 4, 0, 1, 0))
 	local badge = makeFrame(action .. "Badge", group, UDim2.fromOffset(0, 0), UDim2.fromOffset(keyWidth, 20))
 	badge.BackgroundColor3 = Style.Colors.Brass
 	badge.BackgroundTransparency = 0.85
@@ -274,8 +275,9 @@ function GunUIBuilder.CreateHUD(parent: Instance): HUDReferences
 	controlDivider.BackgroundTransparency = 0.5
 	local controls = makeFrame("PCControls", card, UDim2.fromOffset(19, 158), UDim2.new(1, -38, 0, 20))
 	local fireBadge = makeControl(controls, UDim2.fromScale(0, 0), Style.Keybinds.Fire.Key, Style.Keybinds.Fire.Action, 44)
-	local aimBadge = makeControl(controls, UDim2.fromScale(1 / 3, 0), Style.Keybinds.Aim.Key, Style.Keybinds.Aim.Action, 44)
-	local reloadBadge = makeControl(controls, UDim2.fromScale(2 / 3, 0), Style.Keybinds.Reload.Key, Style.Keybinds.Reload.Action, 28)
+	local aimBadge = makeControl(controls, UDim2.fromScale(1 / 4, 0), Style.Keybinds.Aim.Key, Style.Keybinds.Aim.Action, 44)
+	local reloadBadge = makeControl(controls, UDim2.fromScale(2 / 4, 0), Style.Keybinds.Reload.Key, Style.Keybinds.Reload.Action, 28)
+	local dropBadge = makeControl(controls, UDim2.fromScale(3 / 4, 0), Style.Keybinds.Drop.Key, Style.Keybinds.Drop.Action, 26)
 
 	-- Crosshair uses the same safe-area coordinate space as the card.
 	local crosshair = makeFrame("Crosshair", screen, UDim2.fromScale(0.5, 0.5), UDim2.fromOffset(0, 0))
@@ -309,6 +311,7 @@ function GunUIBuilder.CreateHUD(parent: Instance): HUDReferences
 		FireBadge = fireBadge,
 		AimBadge = aimBadge,
 		ReloadBadge = reloadBadge,
+		DropBadge = dropBadge,
 		Crosshair = crosshair,
 		CrosshairTicks = ticks,
 	}

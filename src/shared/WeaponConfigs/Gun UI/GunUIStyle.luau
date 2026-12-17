@@ -61,9 +61,10 @@ return {
 		Fire = { Key = "[LMB]", Action = "FIRE" },
 		Aim = { Key = "[RMB]", Action = "AIM" },
 		Reload = { Key = "[R]", Action = "RELOAD" },
+		Drop = { Key = "[Z]", Action = "DROP" },
 	},
 	Layout = {
-		CardWidth = 352,
+		CardWidth = 384,
 		CardHeight = 197,
 		ScreenPadding = 18,
 		CardTransparency = 0.2,
