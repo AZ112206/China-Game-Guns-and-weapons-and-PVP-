@@ -11,13 +11,16 @@ export type Spec = {
 
 local DEFAULT_SPEC: Spec = { Class = "Pistol", Length = 1.5 }
 
+-- Lengths target an equal bounding-box diagonal (~2.07 studs, set by the
+-- Flintlock) so every gun reads the same size on the character and at the
+-- first-person sight line. Diagonal/Length ratio comes from each mesh's shape.
 local Specs: { [string]: Spec } = {
 	["Flintlock Pistol"] = { Class = "Pistol", Length = 1.8 },
-	["Antique Pistol"] = { Class = "Pistol", Length = 1.6, Flip = true },
-	["Service Revolver"] = { Class = "Pistol", Length = 1.5 },
-	["Top break Revolver"] = { Class = "Pistol", Length = 1.5 },
-	["Vintage Pistol"] = { Class = "Pistol", Length = 1.4, Flip = true },
-	["Western Revolver"] = { Class = "Pistol", Length = 1.7, Flip = true },
+	["Antique Pistol"] = { Class = "Pistol", Length = 2.0, Flip = true },
+	["Service Revolver"] = { Class = "Pistol", Length = 1.75 },
+	["Top break Revolver"] = { Class = "Pistol", Length = 1.9 },
+	["Vintage Pistol"] = { Class = "Pistol", Length = 1.8, Flip = true },
+	["Western Revolver"] = { Class = "Pistol", Length = 1.85, Flip = true },
 }
 
 local GunSetup = {}

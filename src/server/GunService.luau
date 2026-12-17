@@ -17,6 +17,7 @@ templates.Name = "GunTemplates"
 local livePickups = Instance.new("Folder")
 livePickups.Name = "GunPickupsLive"
 local lastDrop: { [Player]: number } = {}
+local lastShot: { [Player]: number } = {}
 
 local GunService = {}
 
@@ -34,6 +35,80 @@ local function holdsGun(player: Player, gunName: string): boolean
 	local backpack = player:FindFirstChildOfClass("Backpack")
 	return (backpack ~= nil and backpack:FindFirstChild(gunName) ~= nil)
 		or (player.Character ~= nil and player.Character:FindFirstChild(gunName) ~= nil)
+end
+
+-- Weapon config lookup by gun name, mirroring the client's findConfig.
+local function findConfig(gunName: string): any
+	local configs = ReplicatedStorage.Shared.WeaponConfigs
+	for _, classFolder in configs:GetChildren() do
+		if classFolder:IsA("Folder") and classFolder.Name ~= "Gun UI" then
+			local gunFolder = classFolder:FindFirstChild(gunName)
+			if gunFolder then
+				for _, child in gunFolder:GetChildren() do
+					if child:IsA("ModuleScript") then
+						local ok, config = pcall(require, child)
+						if ok and type(config) == "table" then
+							return config
+						end
+					end
+				end
+			end
+		end
+	end
+	return nil
+end
+
+-- A shot request from the client: the aim point is where its indicator points.
+-- The server re-checks everything and applies the damage itself.
+local function onFireGun(player: Player, aimPoint: Vector3)
+	if typeof(aimPoint) ~= "Vector3" then
+		return
+	end
+	local character = player.Character
+	if not character then
+		return
+	end
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	local tool = character:FindFirstChildOfClass("Tool")
+	if not (humanoid and humanoid.Health > 0 and tool and tool:GetAttribute("IsGun")) then
+		return
+	end
+	local config = findConfig(tool.Name)
+	if not config then
+		return
+	end
+
+	local now = os.clock()
+	local cooldown = 1 / math.max(config.FireRate or 1, 0.1)
+	if now - (lastShot[player] or 0) < cooldown * 0.8 then
+		return
+	end
+	lastShot[player] = now
+
+	local mesh = tool:FindFirstChild("geometry_0")
+	if not (mesh and mesh:IsA("MeshPart")) then
+		return
+	end
+	local spec = GunSetup.GetSpec(tool.Name)
+	local sign = if spec.Flip then -1 else 1
+	local muzzle = (mesh.CFrame * CFrame.new(sign * mesh.Size.X / 2, 0, 0)).Position
+
+	local direction = aimPoint - muzzle
+	if direction.Magnitude < 0.5 then
+		return
+	end
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = { character }
+	local hit = Workspace:Raycast(muzzle, direction.Unit * (config.Range or 220), params)
+	if not hit then
+		return
+	end
+	local victimModel = hit.Instance:FindFirstAncestorOfClass("Model")
+	local victim = victimModel and victimModel:FindFirstChildOfClass("Humanoid")
+	if victim and victim.Health > 0 then
+		victim:TakeDamage(config.Damage or 20)
+	end
 end
 
 -- Builds a floating display copy of a gun; the Tool itself is only handed out on pickup.
@@ -152,8 +227,12 @@ function GunService.Start()
 	local dropRemote = Instance.new("RemoteEvent")
 	dropRemote.Name = "DropGun"
 	dropRemote.Parent = remotes
+	local fireRemote = Instance.new("RemoteEvent")
+	fireRemote.Name = "FireGun"
+	fireRemote.Parent = remotes
 	remotes.Parent = ReplicatedStorage
 	dropRemote.OnServerEvent:Connect(dropEquippedGun)
+	fireRemote.OnServerEvent:Connect(onFireGun)
 
 	if source then
 		for _, tool in source:GetChildren() do
@@ -185,6 +264,7 @@ function GunService.Start()
 	end
 	Players.PlayerRemoving:Connect(function(player)
 		lastDrop[player] = nil
+		lastShot[player] = nil
 	end)
 end
 

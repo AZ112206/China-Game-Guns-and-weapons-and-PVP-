@@ -19,6 +19,8 @@ local TRACE_DISTANCE = 300
 local tool: Tool? = nil
 local mesh: MeshPart? = nil
 local aiming = false
+local shootCursor: Vector2? = nil -- cursor-aim mode wins between hip and center
+local lastDotPosition: Vector2? = nil -- HUD-space position of the visible dot
 
 local function firstPerson(camera: Camera): boolean
 	local attribute = Players.LocalPlayer:GetAttribute("FirstPerson")
@@ -28,16 +30,35 @@ local function firstPerson(camera: Camera): boolean
 	return (camera.CFrame.Position - camera.Focus.Position).Magnitude < FIRST_PERSON_DISTANCE
 end
 
+local function showDot(position: Vector2)
+	lastDotPosition = position
+	GunUIBuilder.SetAimDotPosition(position)
+	GunUIBuilder.SetAimDotVisible(true)
+end
+
+local function hideDot()
+	lastDotPosition = nil
+	GunUIBuilder.SetAimDotVisible(false)
+end
+
 local function update()
 	local activeTool, activeMesh = tool, mesh
 	local camera = workspace.CurrentCamera
 	if not (activeTool and activeMesh and camera) then
 		return
 	end
+	local inset = GuiService:GetGuiInset()
 
-	if aiming or firstPerson(camera) then
-		GunUIBuilder.SetAimDotPosition(camera.ViewportSize * 0.5)
-		GunUIBuilder.SetAimDotVisible(true)
+	if aiming then
+		showDot(camera.ViewportSize * 0.5 - inset)
+		return
+	end
+	if shootCursor then
+		showDot(shootCursor)
+		return
+	end
+	if firstPerson(camera) then
+		showDot(camera.ViewportSize * 0.5 - inset)
 		return
 	end
 
@@ -55,15 +76,25 @@ local function update()
 
 	local projected, onScreen = camera:WorldToViewportPoint(point)
 	if onScreen and projected.Z > 0 then
-		local inset = GuiService:GetGuiInset()
-		GunUIBuilder.SetAimDotPosition(Vector2.new(projected.X, projected.Y) - inset)
-		GunUIBuilder.SetAimDotVisible(true)
+		showDot(Vector2.new(projected.X, projected.Y) - inset)
 	else
-		GunUIBuilder.SetAimDotVisible(false)
+		hideDot()
 	end
 end
 
 local AimIndicator = {}
+
+-- While the controller is in cursor-aim mode it feeds the cursor's HUD-space
+-- position; nil returns the dot to hip/center behavior.
+function AimIndicator.SetShootCursor(screenPos: Vector2?)
+	shootCursor = screenPos
+end
+
+-- HUD-space position the dot is currently showing, or nil while hidden.
+-- The gun fires at this point, so the shot always lands on the indicator.
+function AimIndicator.GetAimDotScreenPosition(): Vector2?
+	return lastDotPosition
+end
 
 function AimIndicator.Start(equipped: Tool)
 	AimIndicator.Stop()
@@ -84,6 +115,8 @@ function AimIndicator.Stop()
 	RunService:UnbindFromRenderStep(BIND_NAME)
 	tool, mesh = nil, nil
 	aiming = false
+	shootCursor = nil
+	lastDotPosition = nil
 	pcall(function()
 		GunUIBuilder.SetAimDotVisible(false)
 	end)
