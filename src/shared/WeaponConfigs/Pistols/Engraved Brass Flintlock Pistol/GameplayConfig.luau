@@ -1,12 +1,12 @@
 --!strict
-local WeaponTypes = require(script.Parent.Parent.WeaponConfig)
+local WeaponTypes = require(script.Parent.Parent.Parent.WeaponConfig)
 
-local QingMatchlock: WeaponTypes.WeaponConfig = {
-	Id = "QingMatchlock",
-	DisplayName = "Qing Matchlock",
+local BrassFlintlock: WeaponTypes.WeaponConfig = {
+	Id = "BrassFlintlock",
+	DisplayName = "Engraved Brass Flintlock Pistol",
 	WeaponClass = "Pistol",
-	ToolName = "Qing Matchlock Pistol",
-	PurchaseType = "Starter",
+	ToolName = "Engraved Brass Flintlock Pistol",
+	PurchaseType = "Robux",
 	BodyDamage = 65,
 	HeadshotDamage = 110,
 	Pellets = 1,
@@ -39,4 +39,4 @@ local QingMatchlock: WeaponTypes.WeaponConfig = {
 	Sounds = { Fire = "", Reload = "", Empty = "" },
 }
 
-return QingMatchlock
+return BrassFlintlock

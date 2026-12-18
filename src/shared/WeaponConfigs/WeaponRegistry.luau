@@ -4,18 +4,18 @@ local WeaponTypes = require(script.Parent.WeaponConfig)
 export type WeaponConfig = WeaponTypes.WeaponConfig
 
 local All: { WeaponConfig } = {
-	require(script.Parent.Pistols.QingMatchlock),
-	require(script.Parent.Pistols.ColtSAA),
-	require(script.Parent.Pistols.WebleyMk4),
-	require(script.Parent.Pistols.MauserC96),
-	require(script.Parent.Pistols.BrassFlintlock),
-	require(script.Parent.Pistols.Schofield),
-	require(script.Parent.Rifles.MartiniHenry),
-	require(script.Parent.Rifles.Hanyang88),
-	require(script.Parent.Rifles.Winchester1873),
-	require(script.Parent.Rifles.ImperialCarbine),
-	require(script.Parent.Shotguns.Niaoqiang),
-	require(script.Parent.Shotguns.DoubleBarrelCoach),
+	require(script.Parent.Pistols["Qing Matchlock Pistol"].GameplayConfig),
+	require(script.Parent.Pistols["Colt Single-Action Revolver"].GameplayConfig),
+	require(script.Parent.Pistols["Webley Mk IV Revolver"].GameplayConfig),
+	require(script.Parent.Pistols["Mauser C96 Box Cannon Pistol"].GameplayConfig),
+	require(script.Parent.Pistols["Engraved Brass Flintlock Pistol"].GameplayConfig),
+	require(script.Parent.Pistols["Schofield Frontier Revolver"].GameplayConfig),
+	require(script.Parent.Rifles["Qing Jingal Sharpshooter Rifile"].GameplayConfig),
+	require(script.Parent.Rifles["Hanyang 88 Bolt-Action Rifle"].GameplayConfig),
+	require(script.Parent.Rifles["Winchester 1873 Lever-Action Carbine Rifle"].GameplayConfig),
+	require(script.Parent.Rifles["Imperial Cavalry Carbine Rifile"].GameplayConfig),
+	require(script.Parent.Shotguns["Qing Niǎoqiāng (Bird Gun) Shotgun"].GameplayConfig),
+	require(script.Parent.Shotguns["Double-Barrel Coach Gun Shotgun"].GameplayConfig),
 }
 
 local ById: { [string]: WeaponConfig } = {}

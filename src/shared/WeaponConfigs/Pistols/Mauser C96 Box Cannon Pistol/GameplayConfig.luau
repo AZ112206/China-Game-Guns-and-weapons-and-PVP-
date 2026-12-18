@@ -1,5 +1,5 @@
 --!strict
-local WeaponTypes = require(script.Parent.Parent.WeaponConfig)
+local WeaponTypes = require(script.Parent.Parent.Parent.WeaponConfig)
 
 local MauserC96: WeaponTypes.WeaponConfig = {
 	Id = "MauserC96",

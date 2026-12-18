@@ -1,12 +1,12 @@
 --!strict
-local WeaponTypes = require(script.Parent.Parent.WeaponConfig)
+local WeaponTypes = require(script.Parent.Parent.Parent.WeaponConfig)
 
-local WebleyMk4: WeaponTypes.WeaponConfig = {
-	Id = "WebleyMk4",
-	DisplayName = "Webley Mk IV",
+local Schofield: WeaponTypes.WeaponConfig = {
+	Id = "Schofield",
+	DisplayName = "Model 3 Schofield",
 	WeaponClass = "Pistol",
-	ToolName = "Webley Mk IV Revolver",
-	PurchaseType = "Silver",
+	ToolName = "Schofield Frontier Revolver",
+	PurchaseType = "Robux",
 	BodyDamage = 42,
 	HeadshotDamage = 78,
 	Pellets = 1,
@@ -37,4 +37,4 @@ local WebleyMk4: WeaponTypes.WeaponConfig = {
 	Sounds = { Fire = "", Reload = "", Empty = "" },
 }
 
-return WebleyMk4
+return Schofield
