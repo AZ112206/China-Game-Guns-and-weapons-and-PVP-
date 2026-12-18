@@ -23,11 +23,16 @@ local Specs: { [string]: Spec } = {
 	["Top break Revolver"] = { Class = "Pistol", Length = 1.9 },
 	["Vintage Pistol"] = { Class = "Pistol", Length = 1.8, Flip = true },
 	["Western Revolver"] = { Class = "Pistol", Length = 1.85, Flip = true },
-	["Hanyang 88 Bolt-Action Rifle"] = { Class = "Rifle", Length = 3.26, Flip = false, GripBack = 0.12, GripHeight = 0.3 },
-	["Imperial Cavalry Carbine Rifile"] = { Class = "Rifle", Length = 3.25, GripBack = 0.12, GripHeight = 0.3 },
-	["Winchester 1873 Lever-Action Carbine Rifle"] = { Class = "Rifle", Length = 3.23, GripBack = 0.12, GripHeight = 0.3 },
-	["Qing Jingal Sharpshooter Rifile"] = { Class = "Rifle", Length = 3.27, LengthAxis = "Z", GripBack = 0.12, GripHeight = 0.3 },
+	-- Rifle handles sit at the stock; X-long rifle meshes have the muzzle at -X, hence Flip.
+	["Hanyang 88 Bolt-Action Rifle"] = { Class = "Rifle", Length = 3.26, Flip = true, GripBack = 0.19, GripHeight = 0.4 },
+	["Imperial Cavalry Carbine Rifile"] = { Class = "Rifle", Length = 3.25, Flip = true, GripBack = 0.19, GripHeight = 0.4 },
+	["Winchester 1873 Lever-Action Carbine Rifle"] = { Class = "Rifle", Length = 3.23, Flip = true, GripBack = 0.19, GripHeight = 0.4 },
+	["Qing Jingal Sharpshooter Rifile"] = { Class = "Rifle", Length = 3.27, LengthAxis = "Z", GripBack = 0.19, GripHeight = 0.4 },
 }
+
+-- Support hand on long guns: fraction of length forward of the palm, and studs below it.
+local SUPPORT_REACH = 0.34
+local SUPPORT_DROP = 0.3
 
 local GunSetup = {}
 
@@ -59,9 +64,18 @@ end
 function GunSetup.BarrelDirection(mesh: MeshPart, spec: Spec): Vector3
 	local direction = if spec.Flip then -1 else 1
 	if spec.LengthAxis == "Z" then
-		return mesh.CFrame.LookVector * direction
+		return -mesh.CFrame.LookVector * direction
 	end
 	return mesh.CFrame.RightVector * direction
+end
+
+-- Palm-space pose (-Z forward, Y up) of the support hand on long guns, or nil
+-- for pistols, which keep the fixed two-hand grip.
+function GunSetup.SupportHand(spec: Spec): CFrame?
+	if spec.Class == "Pistol" then
+		return nil
+	end
+	return CFrame.new(0, -SUPPORT_DROP, -SUPPORT_REACH * spec.Length)
 end
 
 -- Mutates a Tool that is not parented to the workspace; the source place is never edited.
@@ -94,23 +108,21 @@ function GunSetup.Prepare(tool: Tool)
 		part.Massless = true
 	end
 
-	-- Mesh axes match the handle: the spec's long axis is the barrel and Y is
-	-- up. The handle itself is built with +X along that long axis.
-	local center = relative.Position * factor
-	local half = mesh.Size / 2
+	-- Palm and barrel are measured in mesh space, then mapped into handle space,
+	-- so a mesh rotated against the handle (the Z-long rifle) grips the same way.
+	local meshInHandle = CFrame.new(relative.Position * factor) * (relative - relative.Position)
+	local axis = if spec.LengthAxis == "Z" then Vector3.zAxis else Vector3.xAxis
 	local direction = if spec.Flip then -1 else 1
-	local gripBackOff = direction * (spec.GripBack or 0.2) * spec.Length
-	local gripHeight = center.Y - half.Y + (spec.GripHeight or 0.22) * mesh.Size.Y
-	local palm: Vector3
-	if spec.LengthAxis == "Z" then
-		palm = Vector3.new(center.X, gripHeight, center.Z - direction * half.Z + gripBackOff)
-	else
-		palm = Vector3.new(center.X - direction * half.X + gripBackOff, gripHeight, center.Z)
-	end
+	local half = mesh.Size / 2
+	local alongBarrel = (spec.GripBack or 0.2) * spec.Length - (if spec.LengthAxis == "Z" then half.Z else half.X)
+	local palmInMesh = axis * (direction * alongBarrel) + Vector3.new(0, -half.Y + (spec.GripHeight or 0.22) * mesh.Size.Y, 0)
+	local palm = meshInHandle * palmInMesh
 
-	-- Handle axes expressed in the palm frame, where -Z is the hand's forward.
-	local handleInPalm = CFrame.Angles(math.rad(spec.Pitch or 0), 0, 0) * CFrame.Angles(0, math.rad(if spec.Flip then 270 else 90), 0)
-	tool.Grip = CFrame.new(palm) * handleInPalm:Inverse()
+	-- Palm frame in handle space: -Z is the hand's forward, which is the muzzle direction.
+	local forward = meshInHandle:VectorToWorldSpace(axis * direction)
+	local up = meshInHandle.UpVector
+	local palmAxes = CFrame.fromMatrix(Vector3.zero, forward:Cross(up), up, -forward)
+	tool.Grip = CFrame.new(palm) * palmAxes * CFrame.Angles(-math.rad(spec.Pitch or 0), 0, 0)
 	tool.CanBeDropped = false
 	tool:SetAttribute("IsGun", true)
 	tool:SetAttribute("GunClass", spec.Class)

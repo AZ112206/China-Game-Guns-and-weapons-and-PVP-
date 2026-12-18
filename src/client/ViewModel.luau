@@ -28,6 +28,8 @@ local R6_ARMS = { "Right Arm", "Left Arm" }
 -- Support-grip position of the left hand, relative to the gun handle
 -- (+X barrel forward, +Y up), with a mirrored yaw so the palm wraps the grip.
 local LEFT_HAND_RELATIVE = CFrame.new(0.03, -0.5, 0.1) * CFrame.Angles(0, math.rad(180), 0)
+-- Matches the live right hand's palm-space pose (fingers forward, wrist back); the left mesh is already mirrored.
+local SUPPORT_HAND_ROTATION = CFrame.Angles(math.rad(90), 0, 0)
 -- Wrist -> elbow directions in camera space (right, down, back); the aim
 -- variants tuck the arms steeper under the sight line while ADSing.
 -- Sealed-chasing constants: chain segments bury into each other (no wedge
@@ -269,7 +271,9 @@ function ViewModel.Show(equipped: Tool)
 			if leftHand and leftHand:IsA("BasePart") and lowerLeft then
 				local leftHandClone = cloneArmPart(leftHand)
 				leftHandClone.Parent = built
-				table.insert(armParts, { part = leftHandClone, kind = "fixed", relative = LEFT_HAND_RELATIVE })
+				local support = GunSetup.SupportHand(spec)
+				local leftRelative = if support then equipped.Grip * support * SUPPORT_HAND_ROTATION else LEFT_HAND_RELATIVE
+				table.insert(armParts, { part = leftHandClone, kind = "fixed", relative = leftRelative })
 
 				local leftForearm = cloneArmPart(lowerLeft, CHAIN_STRETCH)
 				leftForearm.Parent = built
