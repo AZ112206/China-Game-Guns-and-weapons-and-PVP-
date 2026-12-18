@@ -1,4 +1,4 @@
 --!strict
 
-require(script.PickupPrompt).Start()
-require(script.GunController).Start()
+require(script.UI.PickupPrompt).Start()
+require(script.Controllers.GunController).Start()

@@ -8,11 +8,11 @@ local GuiService = game:GetService("GuiService")
 
 local GunUIBuilder = require(ReplicatedStorage.Shared.WeaponConfigs["Gun UI"].GunUIBuilder)
 local WeaponRegistry = require(ReplicatedStorage.Shared.WeaponConfigs.WeaponRegistry)
-local ReloadAnimator = require(script.Parent.ReloadAnimator)
-local MuzzleFX = require(script.Parent.MuzzleFX)
+local ReloadAnimator = require(script.Parent.Parent.Animations.ReloadAnimator)
+local MuzzleFX = require(script.Parent.Parent.Effects.MuzzleFX)
 local GunSetup = require(ReplicatedStorage.Shared.WeaponConfigs.GunSetup)
-local ViewModel = require(script.Parent.ViewModel)
-local AimIndicator = require(script.Parent.AimIndicator)
+local ViewModel = require(script.Parent.Parent.ViewModels.ViewModel)
+local AimIndicator = require(script.Parent.Parent.UI.AimIndicator)
 
 -- Field-of-view zoom while holding aim: narrowest for first person ADS, a
 -- gentle pull for third person, Roblox default otherwise.
