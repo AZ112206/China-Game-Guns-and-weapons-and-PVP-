@@ -5,26 +5,30 @@ export type WeaponClass = "Pistol" | "Rifle" | "Shotgun"
 export type ClassStyle = {
 	Chinese: string,
 	English: string,
+	SealColor: Color3,
 	PipWidth: number,
 	PipHeight: number,
 	PipColor: Color3,
 	RoundPip: boolean,
 }
 
--- Lacquer, smoked bronze, aged metal, cinnabar, and parchment.
+-- Lacquer, smoked bronze, aged metal, cinnabar, parchment, and bamboo jade.
 local Colors = {
 	Lacquer = Color3.fromRGB(26, 17, 14),
 	Bronze = Color3.fromRGB(45, 31, 24),
 	Brass = Color3.fromRGB(201, 162, 75),
 	Cinnabar = Color3.fromRGB(181, 43, 39),
 	Parchment = Color3.fromRGB(232, 213, 181),
+	Jade = Color3.fromRGB(64, 122, 79),
 }
 
--- Each class supplies both seal labels and its chamber-pip silhouette.
+-- Each class supplies its seal (label, color) and its chamber-pip silhouette.
+-- Rifles carry a jade green seal; everything else keeps the cinnabar red one.
 local Classes: { [WeaponClass]: ClassStyle } = {
 	Pistol = {
 		Chinese = "手銃",
 		English = "PISTOL",
+		SealColor = Colors.Cinnabar,
 		PipWidth = 8,
 		PipHeight = 8,
 		PipColor = Colors.Brass,
@@ -33,6 +37,7 @@ local Classes: { [WeaponClass]: ClassStyle } = {
 	Rifle = {
 		Chinese = "步槍",
 		English = "RIFLE",
+		SealColor = Colors.Jade,
 		PipWidth = 6,
 		PipHeight = 19,
 		PipColor = Colors.Brass,
@@ -41,6 +46,7 @@ local Classes: { [WeaponClass]: ClassStyle } = {
 	Shotgun = {
 		Chinese = "散彈",
 		English = "SHOTGUN",
+		SealColor = Colors.Cinnabar,
 		PipWidth = 13,
 		PipHeight = 19,
 		PipColor = Colors.Cinnabar,

@@ -79,7 +79,7 @@ local function build(prompt: ProximityPrompt, inputType: Enum.ProximityPromptInp
 
 	local seal = frame("Seal", card, UDim2.new(1, -14, 0, 9), UDim2.fromOffset(30, 30))
 	seal.AnchorPoint = Vector2.new(1, 0)
-	seal.BackgroundColor3 = Style.Colors.Cinnabar
+	seal.BackgroundColor3 = classStyle.SealColor or Style.Colors.Cinnabar
 	seal.BackgroundTransparency = 0
 	outline(seal, Style.Colors.Brass, 0.2)
 	local chinese = text("SealChinese", seal, UDim2.fromOffset(1, 1), UDim2.new(1, -2, 1, -2), Style.Fonts.Serif, 14)

@@ -240,8 +240,7 @@ function ViewModel.Show(equipped: Tool)
 	-- Measure the muzzle line (barrel's far top corner) in palm space so the
 	-- aim raise puts every gun's line the same distance under the crosshair.
 	local spec = GunSetup.GetSpec(equipped.Name)
-	local direction = if spec.Flip then -1 else 1
-	local muzzleCornerInPalm = equipped.Grip:Inverse() * (meshInHandle * CFrame.new(direction * (mesh.Size.X / 2 - 0.05), mesh.Size.Y / 2, 0))
+	local muzzleCornerInPalm = equipped.Grip:Inverse() * (meshInHandle * GunSetup.SightCornerCFrame(spec, mesh.Size))
 	sightPalmY = muzzleCornerInPalm.Position.Y
 
 	local character = Players.LocalPlayer.Character

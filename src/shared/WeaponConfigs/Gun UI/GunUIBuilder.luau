@@ -319,6 +319,8 @@ function GunUIBuilder.SetWeapon(weaponName: string, weaponClass: WeaponClass, ma
 	assert(isWeaponClass(weaponClass), "GunUIBuilder: invalid weapon class")
 	assert(type(maxAmmo) == "number" and isFinite(maxAmmo) and maxAmmo >= 1 and maxAmmo % 1 == 0, "GunUIBuilder: maxAmmo must be a positive finite integer")
 	local classStyle = Style.Classes[weaponClass]
+	-- The class seal carries its own color: jade for rifles, cinnabar the rest.
+	hud.Seal.BackgroundColor3 = classStyle.SealColor or Style.Colors.Cinnabar
 
 	for _, pip in hud.Pips do
 		local slot = pip.Parent

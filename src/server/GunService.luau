@@ -90,8 +90,7 @@ local function onFireGun(player: Player, aimPoint: Vector3)
 		return
 	end
 	local spec = GunSetup.GetSpec(tool.Name)
-	local sign = if spec.Flip then -1 else 1
-	local muzzle = (mesh.CFrame * CFrame.new(sign * mesh.Size.X / 2, 0, 0)).Position
+	local muzzle = (mesh.CFrame * GunSetup.MuzzleCFrame(spec, mesh.Size)).Position
 
 	local direction = aimPoint - muzzle
 	if direction.Magnitude < 0.5 then

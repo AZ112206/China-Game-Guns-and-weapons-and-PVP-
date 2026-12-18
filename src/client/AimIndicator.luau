@@ -67,9 +67,8 @@ local function update()
 
 	-- Hip fire in third person: the dot follows the actual barrel trajectory.
 	local spec = GunSetup.GetSpec(activeTool.Name)
-	local direction = if spec.Flip then -1 else 1
-	local muzzle = activeMesh.CFrame * CFrame.new(direction * activeMesh.Size.X / 2, 0, 0)
-	local barrel = activeMesh.CFrame.RightVector * direction
+	local muzzle = activeMesh.CFrame * GunSetup.MuzzleCFrame(spec, activeMesh.Size)
+	local barrel = GunSetup.BarrelDirection(activeMesh, spec)
 
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude

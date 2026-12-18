@@ -63,8 +63,7 @@ local function aimElevation(tool: Tool, origin: Vector3, direction: Vector3): nu
 		return nil
 	end
 	local spec = GunSetup.GetSpec(tool.Name)
-	local sign = if spec.Flip then -1 else 1
-	local muzzle = mesh.CFrame * CFrame.new(sign * mesh.Size.X / 2, 0, 0)
+	local muzzle = mesh.CFrame * GunSetup.MuzzleCFrame(spec, mesh.Size)
 
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
@@ -87,8 +86,7 @@ local function muzzlePosition(tool: Tool): Vector3?
 		return nil
 	end
 	local spec = GunSetup.GetSpec(tool.Name)
-	local sign = if spec.Flip then -1 else 1
-	return (mesh.CFrame * CFrame.new(sign * mesh.Size.X / 2, 0, 0)).Position
+	return (mesh.CFrame * GunSetup.MuzzleCFrame(spec, mesh.Size)).Position
 end
 
 local TRACER_TIME = 0.07
