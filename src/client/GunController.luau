@@ -7,17 +7,12 @@ local UserInputService = game:GetService("UserInputService")
 local GuiService = game:GetService("GuiService")
 
 local GunUIBuilder = require(ReplicatedStorage.Shared.WeaponConfigs["Gun UI"].GunUIBuilder)
+local WeaponRegistry = require(ReplicatedStorage.Shared.WeaponConfigs.WeaponRegistry)
+local ReloadAnimator = require(script.Parent.ReloadAnimator)
+local MuzzleFX = require(script.Parent.MuzzleFX)
 local GunSetup = require(ReplicatedStorage.Shared.WeaponConfigs.GunSetup)
 local ViewModel = require(script.Parent.ViewModel)
 local AimIndicator = require(script.Parent.AimIndicator)
-
-local CLASS_FOLDERS: { [string]: GunUIBuilder.WeaponClass } = {
-	Pistols = "Pistol",
-	Rifles = "Rifle",
-	Shotguns = "Shotgun",
-}
--- No ammo system exists yet, so the HUD shows a full magazine and this reserve.
-local PLACEHOLDER_RESERVE = 24
 
 -- Field-of-view zoom while holding aim: narrowest for first person ADS, a
 -- gentle pull for third person, Roblox default otherwise.
@@ -44,7 +39,81 @@ local fireRemote: RemoteEvent? = nil
 local baseGrip: CFrame? = nil
 local aimMode: string? = nil -- "cursor" = RMB cursor-aim in third person
 local characterConnections: { RBXScriptConnection } = {}
-local characterConnections: { RBXScriptConnection } = {}
+
+-- Client-side ammo: shells tracked per equipped gun name, initialized from
+-- the weapon config on first equip. Server-side ammo is a later system.
+type AmmoState = { Mag: number, Reserve: number }
+local ammo: { [string]: AmmoState } = {}
+local reloading = false
+
+local function reloadInterrupted(): boolean
+	if not reloading then
+		return false
+	end
+	reloading = false
+	ReloadAnimator.Cancel()
+	ViewModel.SetReloadOffset(nil)
+	GunUIBuilder.SetReloadProgress(0, false)
+	-- Bleed the residual springs/shake: decay only advances inside Update.
+	task.spawn(function()
+		for _ = 1, 21 do
+			ReloadAnimator.Update(0, task.wait(1 / 60))
+		end
+	end)
+	return true
+end
+
+-- Transfers shells from the reserve into the magazine while the gun follows
+-- the config's Reload keyframe profile; firing is blocked for the duration.
+local function startReload()
+	local tool = current
+	local config = currentConfig
+	if reloading or not (tool and config) then
+		return
+	end
+	local state = ammo[tool.Name]
+	if not state or state.Mag >= config.MagSize or state.Reserve <= 0 then
+		return
+	end
+	reloading = true
+	GunUIBuilder.SetReloadProgress(0, true)
+	task.spawn(function()
+		ReloadAnimator.Begin(config.Reload, config.ReloadTime)
+		local elapsed = 0
+		while reloading and current == tool do
+			local dt = task.wait()
+			if not reloading or current ~= tool then
+				break
+			end
+			elapsed += dt
+			local alpha = math.min(elapsed / config.ReloadTime, 1)
+			ViewModel.SetReloadOffset(ReloadAnimator.Update(elapsed, dt))
+			GunUIBuilder.SetReloadProgress(alpha, true)
+			if alpha >= 1 then
+				break
+			end
+		end
+		reloading = false
+		ViewModel.SetReloadOffset(nil)
+		GunUIBuilder.SetReloadProgress(0, false)
+		-- Bleed residual springs/shake after the clock stops ticking.
+		task.spawn(function()
+			for _ = 1, 21 do
+				ReloadAnimator.Update(0, task.wait(1 / 60))
+			end
+		end)
+		if current == tool and baseGrip then
+			current.Grip = baseGrip
+		end
+		local finishState = ammo[tool.Name]
+		if current == tool and finishState then
+			local take = math.min(config.MagSize - finishState.Mag, finishState.Reserve)
+			finishState.Mag += take
+			finishState.Reserve -= take
+			GunUIBuilder.UpdateAmmo(finishState.Mag, finishState.Reserve)
+		end
+	end)
+end
 
 local function isThirdPerson(): boolean
 	local attribute = player:GetAttribute("FirstPerson")
@@ -79,51 +148,22 @@ local function aimElevation(tool: Tool, origin: Vector3, direction: Vector3): nu
 	return math.clamp(math.atan2(toTarget.Y, flat.Magnitude), -1.05, 1.05)
 end
 
--- World position of the gun's muzzle.
-local function muzzlePosition(tool: Tool): Vector3?
-	local mesh = tool:FindFirstChild("geometry_0")
-	if not mesh or not mesh:IsA("MeshPart") then
-		return nil
-	end
-	local spec = GunSetup.GetSpec(tool.Name)
-	return (mesh.CFrame * GunSetup.MuzzleCFrame(spec, mesh.Size)).Position
-end
-
-local TRACER_TIME = 0.07
-
--- Client-side tracer from the muzzle to the shot's impact point.
-local function drawTracer(from: Vector3, aimPoint: Vector3)
-	local distance = (aimPoint - from).Magnitude
-	if distance < 0.5 then
-		return
-	end
-	local tracer = Instance.new("Part")
-	tracer.Anchored = true
-	tracer.CanCollide = false
-	tracer.CanQuery = false
-	tracer.CastShadow = false
-	tracer.Material = Enum.Material.Neon
-	tracer.Color = Color3.fromRGB(255, 205, 120)
-	tracer.Transparency = 0.25
-	tracer.Size = Vector3.new(0.05, 0.05, distance)
-	tracer.CFrame = CFrame.lookAt(from, aimPoint) * CFrame.new(0, 0, -distance / 2)
-	tracer.Parent = workspace
-	task.delay(TRACER_TIME, function()
-		tracer:Destroy()
-	end)
-end
-
--- Fires one shot at wherever the aim indicator is pointing.
+-- Fires one shot wherever the aim indicator is pointing. All shot VFX (flash,
+-- smoke, tracer, impact) comes from the server's GunFX broadcast for everyone.
 local function shoot()
 	local tool = current
 	local config = currentConfig
 	local remote = fireRemote
 	local camera = workspace.CurrentCamera
-	if not (tool and config and remote and camera) then
+	local state = tool and ammo[tool.Name]
+	if not (tool and config and remote and camera and state) then
+		return
+	end
+	if reloading or state.Mag <= 0 then
 		return
 	end
 	local now = os.clock()
-	local cooldown = 1 / math.max(config.FireRate or 1, 0.1)
+	local cooldown = 1 / math.max((config.FireRateRPM or 60) / 60, 0.1)
 	if now - lastFire < cooldown then
 		return
 	end
@@ -140,18 +180,10 @@ local function shoot()
 	end
 	local ray = camera:ViewportPointToRay(point.X, point.Y)
 
-	local params = RaycastParams.new()
-	params.FilterType = Enum.RaycastFilterType.Exclude
-	params.FilterDescendantsInstances = { player.Character, camera }
-	local hit = workspace:Raycast(ray.Origin, ray.Direction * 500, params)
-	local aimPoint = if hit then hit.Position else ray.Origin + ray.Direction * 500
+	remote:FireServer(ray.Origin + ray.Direction * 500, aiming)
 
-	remote:FireServer(aimPoint)
-
-	local from = muzzlePosition(tool)
-	if from then
-		drawTracer(from, aimPoint)
-	end
+	state.Mag -= 1
+	GunUIBuilder.UpdateAmmo(state.Mag, state.Reserve)
 end
 
 local function endFollow()
@@ -194,22 +226,6 @@ local function stopCursorAim()
 	AimIndicator.SetShootCursor(nil)
 end
 
-local function findConfig(gunName: string): (any, GunUIBuilder.WeaponClass?)
-	local configs = ReplicatedStorage.Shared.WeaponConfigs
-	for folderName, class in CLASS_FOLDERS do
-		local classFolder = configs:FindFirstChild(folderName)
-		local gunFolder = classFolder and classFolder:FindFirstChild(gunName)
-		if gunFolder then
-			for _, child in gunFolder:GetChildren() do
-				if child:IsA("ModuleScript") then
-					return require(child) :: any, class
-				end
-			end
-		end
-	end
-	return nil, nil
-end
-
 local function bindAction(context: InputContext, name: string, keyCode: Enum.KeyCode): InputAction
 	local action = Instance.new("InputAction")
 	action.Name = name
@@ -229,19 +245,24 @@ local function setAiming(value: boolean)
 end
 
 local function equip(tool: Tool)
-	local config, class = findConfig(tool.Name)
-	if not (config and config.MagazineSize and class) then
+	local config = WeaponRegistry.GetByToolName(tool.Name)
+	if not (config and config.MagSize) then
 		warn("GunController: no weapon config for " .. tool.Name)
 		return
 	end
-	local magazine = config.MagazineSize
+	local state = ammo[tool.Name]
+	if not state then
+		state = { Mag = config.MagSize, Reserve = config.ReserveAmmo }
+		ammo[tool.Name] = state
+	end
 	current = tool
 	currentConfig = config
 	moving, aiming, firing = false, false, false
+	reloadInterrupted()
 	baseGrip = tool.Grip
 	aimMode = nil
-	GunUIBuilder.SetWeapon(string.upper(tool.Name), class, magazine)
-	GunUIBuilder.UpdateAmmo(magazine, PLACEHOLDER_RESERVE)
+	GunUIBuilder.SetWeapon(string.upper(tool.Name), config.WeaponClass :: any, config.MagSize)
+	GunUIBuilder.UpdateAmmo(state.Mag, state.Reserve)
 	GunUIBuilder.SetVisible(true)
 	ViewModel.Show(tool)
 	AimIndicator.Start(tool)
@@ -252,6 +273,7 @@ local function unequip(tool: Tool)
 		return
 	end
 	moving, aiming, firing = false, false, false
+	reloadInterrupted()
 	stopCursorAim()
 	endFollow()
 	current = nil
@@ -290,12 +312,15 @@ function GunController.Start()
 
 	local dropRemote = ReplicatedStorage:WaitForChild("GunRemotes"):WaitForChild("DropGun") :: RemoteEvent
 	fireRemote = ReplicatedStorage:WaitForChild("GunRemotes"):WaitForChild("FireGun") :: RemoteEvent
+	local gunFxRemote = ReplicatedStorage:WaitForChild("GunRemotes"):WaitForChild("GunFX") :: RemoteEvent
+	gunFxRemote.OnClientEvent:Connect(MuzzleFX.GunFX)
 
 	local context = Instance.new("InputContext")
 	context.Name = "GunContext"
 	local drop = bindAction(context, "DropGun", Enum.KeyCode.Z)
 	local aim = bindAction(context, "AimGun", Enum.KeyCode.MouseRightButton)
 	local fire = bindAction(context, "FireGun", Enum.KeyCode.MouseLeftButton)
+	local reload = bindAction(context, "ReloadGun", Enum.KeyCode.R)
 	context.Parent = ReplicatedStorage
 
 	drop.Pressed:Connect(function()
@@ -320,20 +345,39 @@ function GunController.Start()
 		end
 	end)
 	fire.Pressed:Connect(function()
-		if current then
-			firing = true
-			GunUIBuilder.SetCrosshairState(moving, aiming, firing)
-			-- Fire immediately, then keep firing at the weapon's rate while held.
-			task.spawn(function()
-				while firing and current do
-					shoot()
-					local config = currentConfig
-					local cooldown = if config and config.FireRate
-						then 1 / math.max(config.FireRate, 0.1)
-						else 0.5
-						task.wait(cooldown)
+		if not current then
+			return
+		end
+		if reloading then
+			return
+		end
+		local state = ammo[current.Name]
+		if state and state.Mag <= 0 then
+			-- An empty trigger press starts the reload instead.
+			startReload()
+			return
+		end
+		firing = true
+		GunUIBuilder.SetCrosshairState(moving, aiming, firing)
+		-- Fire immediately, then keep firing at the weapon's rate while held.
+		task.spawn(function()
+			while firing and current and not reloading do
+				local state = current and ammo[current.Name]
+				if state and state.Mag <= 0 then
+					break
 				end
-			end)
+				shoot()
+				local config = currentConfig
+				local cooldown = if config and config.FireRateRPM
+					then 1 / math.max(config.FireRateRPM / 60, 0.1)
+					else 0.5
+				task.wait(cooldown)
+			end
+		end)
+	end)
+	reload.Pressed:Connect(function()
+		if current and UserInputService:GetFocusedTextBox() == nil then
+			startReload()
 		end
 	end)
 	fire.Released:Connect(function()
@@ -401,14 +445,22 @@ function GunController.Start()
 				if targetPitch and baseGrip then
 					-- Right-multiplied Y rotations raise the muzzle, so a
 					-- target below the muzzle needs the negated elevation.
-					current.Grip = baseGrip * CFrame.Angles(-targetPitch, 0, 0)
+					local reload = if reloading then ReloadAnimator.CurrentOffset() else CFrame.identity
+					current.Grip = baseGrip * CFrame.Angles(-targetPitch, 0, 0) * reload
 				end
 			end
 		elseif aimMode ~= "cursor" then
 			AimIndicator.SetShootCursor(nil)
 		end
 
-		-- FOV pull while aiming; framewise lerp restores it on release.
+		-- Third-person reload pose: pivot the gun on the grip hand (the viewmodel
+		-- handles first person); the aim branch above composes it when both run.
+		if aimMode ~= "cursor" and reloading and current and baseGrip then
+			current.Grip = baseGrip * ReloadAnimator.CurrentOffset()
+		end
+
+		-- FOV pull while aiming; framewise lerp restores it on release. The
+		-- reload's shake event adds a short decaying pulse on top.
 		local camera = workspace.CurrentCamera
 		if camera then
 			local targetFov = FIELD_OF_VIEW
@@ -417,6 +469,7 @@ function GunController.Start()
 			end
 			local fov = camera.FieldOfView
 			camera.FieldOfView = fov + (targetFov - fov) * math.min(deltaTime * FIELD_OF_VIEW_SPEED, 1)
+				+ ReloadAnimator.GetShake()
 		end
 	end)
 

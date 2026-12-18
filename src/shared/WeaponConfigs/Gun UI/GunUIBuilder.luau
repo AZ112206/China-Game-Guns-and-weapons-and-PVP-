@@ -41,6 +41,8 @@ local aiming = false
 local firing = false
 local lowAmmo = false
 local reloading = false
+-- Pending restore for the crosshair hit tick (see SetHitTick).
+local hitTickTask: thread? = nil
 
 -- Small construction helpers keep the visual hierarchy and layering explicit.
 local function makeFrame(name: string, parent: Instance, position: UDim2, size: UDim2): Frame
@@ -452,6 +454,32 @@ end
 function GunUIBuilder.SetAiming(isAiming: boolean)
 	assert(type(isAiming) == "boolean", "GunUIBuilder: isAiming must be a boolean")
 	GunUIBuilder.SetCrosshairState(moving, isAiming, firing)
+end
+
+-- Brief red hit-marker flash on the crosshair ticks. This fires from remote
+-- VFX traffic, so it silently no-ops instead of asserting when the HUD (or a
+-- prior HUD being replaced) is gone. A re-call mid-flash restarts the flash.
+function GunUIBuilder.SetHitTick()
+	local hud = currentHUD
+	if not (hud and hud.ScreenGui.Parent ~= nil) then
+		return
+	end
+	if hitTickTask ~= nil then
+		task.cancel(hitTickTask)
+	end
+	for _, tick in hud.Ticks do
+		tick.BackgroundColor3 = Style.Colors.Cinnabar
+	end
+	hitTickTask = task.delay(0.12, function()
+		hitTickTask = nil
+		-- Restore only if CreateHUD has not swapped in a fresh HUD since.
+		local latest = currentHUD
+		if latest == hud and latest.ScreenGui.Parent ~= nil then
+			for _, tick in latest.Ticks do
+				tick.BackgroundColor3 = Style.Colors.Parchment
+			end
+		end
+	end)
 end
 
 -- Hide or show the card and crosshair together when holstering or equipping.

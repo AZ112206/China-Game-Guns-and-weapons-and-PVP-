@@ -5,6 +5,7 @@ local MauserC96: WeaponTypes.WeaponConfig = {
 	Id = "MauserC96",
 	DisplayName = "Mauser C96",
 	WeaponClass = "Pistol",
+	ToolName = "Mauser C96 Box Cannon Pistol",
 	PurchaseType = "Silver",
 	BodyDamage = 26,
 	HeadshotDamage = 52,
@@ -18,6 +19,20 @@ local MauserC96: WeaponTypes.WeaponConfig = {
 	RecoilKick = 2.1,
 	Range = 160,
 	PowderType = "Smokeless",
+	Reload = {
+		-- Angles slightly toward the camera as the stripper-clip slides into the
+		-- top receiver, then snaps straight back onto target.
+		Poses = {
+			{ t = 0, Pitch = 0, Roll = 0, Yaw = 0, Drop = 0 },
+			{ t = 0.3, Pitch = 18, Roll = 5, Yaw = 10, Drop = 0.1 },
+			{ t = 0.6, Pitch = 16, Roll = 5, Yaw = 10, Drop = 0.12 },
+			{ t = 0.75, Pitch = 4, Roll = 0, Yaw = 0, Drop = 0 },
+			{ t = 1, Pitch = 0, Roll = 0, Yaw = 0, Drop = 0 },
+		},
+		Events = {
+			{ t = 0.75, Name = "Snap", Strength = 0.8 },
+		},
+	},
 	Sounds = { Fire = "", Reload = "", Empty = "" },
 }
 

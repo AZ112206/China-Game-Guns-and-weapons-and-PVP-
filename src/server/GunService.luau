@@ -6,6 +6,7 @@ local ServerStorage = game:GetService("ServerStorage")
 local Workspace = game:GetService("Workspace")
 
 local GunSetup = require(ReplicatedStorage.Shared.WeaponConfigs.GunSetup)
+local WeaponRegistry = require(ReplicatedStorage.Shared.WeaponConfigs.WeaponRegistry)
 
 local PICKUP_DISTANCE = 8
 local PICKUP_HOLD_SECONDS = 0.8
@@ -18,6 +19,7 @@ local livePickups = Instance.new("Folder")
 livePickups.Name = "GunPickupsLive"
 local lastDrop: { [Player]: number } = {}
 local lastShot: { [Player]: number } = {}
+local fxRemote: RemoteEvent? = nil
 
 local GunService = {}
 
@@ -37,30 +39,46 @@ local function holdsGun(player: Player, gunName: string): boolean
 		or (player.Character ~= nil and player.Character:FindFirstChild(gunName) ~= nil)
 end
 
--- Weapon config lookup by gun name, mirroring the client's findConfig.
+-- Weapon config lookup: the 12 WeaponConfigs keyed by Studio tool name.
 local function findConfig(gunName: string): any
-	local configs = ReplicatedStorage.Shared.WeaponConfigs
-	for _, classFolder in configs:GetChildren() do
-		if classFolder:IsA("Folder") and classFolder.Name ~= "Gun UI" then
-			local gunFolder = classFolder:FindFirstChild(gunName)
-			if gunFolder then
-				for _, child in gunFolder:GetChildren() do
-					if child:IsA("ModuleScript") then
-						local ok, config = pcall(require, child)
-						if ok and type(config) == "table" then
-							return config
-						end
-					end
-				end
-			end
-		end
+	return WeaponRegistry.GetByToolName(gunName)
+end
+
+-- Impact surface class for the FX payload, from the material the ray landed on.
+local function materialHitType(material: Enum.Material): string?
+	if material == Enum.Material.Ground
+		or material == Enum.Material.Stone
+		or material == Enum.Material.Slate
+		or material == Enum.Material.Grass
+		or material == Enum.Material.Sand
+		or material == Enum.Material.Rock
+		or material == Enum.Material.Concrete
+		or material == Enum.Material.Brick
+		or material == Enum.Material.Pebble
+		or material == Enum.Material.Basalt
+		or material == Enum.Material.Limestone
+		or material == Enum.Material.Pavement
+		or material == Enum.Material.Mountain then
+		return "Dust"
+	elseif material == Enum.Material.Wood
+		or material == Enum.Material.WoodPlanks
+		or material == Enum.Material.Bamboo
+		or material == Enum.Material.Cattail then
+		return "Wood"
+	elseif material == Enum.Material.Metal
+		or material == Enum.Material.CorrodedMetal
+		or material == Enum.Material.DiamondPlate
+		or material == Enum.Material.Foil then
+		return "Metal"
 	end
 	return nil
 end
 
--- A shot request from the client: the aim point is where its indicator points.
--- The server re-checks everything and applies the damage itself.
-local function onFireGun(player: Player, aimPoint: Vector3)
+-- A shot request from the client: the aim point is where its indicator points,
+-- and isAiming tells the server which spread cone to apply. The server
+-- re-checks everything, applies per-pellet damage itself, and broadcasts one
+-- FX payload to every client through the GunFX remote.
+local function onFireGun(player: Player, aimPoint: Vector3, isAiming: boolean?)
 	if typeof(aimPoint) ~= "Vector3" then
 		return
 	end
@@ -79,7 +97,9 @@ local function onFireGun(player: Player, aimPoint: Vector3)
 	end
 
 	local now = os.clock()
-	local cooldown = 1 / math.max(config.FireRate or 1, 0.1)
+	-- Configs carry FireRateRPM; shots-per-second keeps the old gate shape.
+	local fireRatePerSecond = (config.FireRateRPM or 60) / 60
+	local cooldown = 1 / math.max(fireRatePerSecond, 0.1)
 	if now - (lastShot[player] or 0) < cooldown * 0.8 then
 		return
 	end
@@ -96,17 +116,65 @@ local function onFireGun(player: Player, aimPoint: Vector3)
 	if direction.Magnitude < 0.5 then
 		return
 	end
+
+	local pellets = math.max(1, config.Pellets or 1)
+	local bodyBase = config.BodyDamage or 20
+	local perBody = bodyBase / pellets
+	local perHead = (config.HeadshotDamage or bodyBase) / pellets
+
+	local spreadDeg = if isAiming == true then (config.AimSpreadDeg or 1) else (config.HipSpreadDeg or 3)
+	local maxAngle = math.rad(spreadDeg / 2)
+
+	local range = config.Range or 220
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	params.FilterDescendantsInstances = { character }
-	local hit = Workspace:Raycast(muzzle, direction.Unit * (config.Range or 220), params)
-	if not hit then
-		return
+
+	-- First-pellet ray doubles as the visual tracer, so remember what it did.
+	local firstHitPos: Vector3? = nil
+	local firstVictimModel: Model? = nil
+	local firstHitType: string? = nil
+
+	for _ = 1, pellets do
+		-- Cone jitter: two small sqrt-ish rotations off the true aim direction.
+		local deviation = maxAngle * (math.random() ^ 0.7)
+		local pitch = if math.random() < 0.5 then deviation else -deviation
+		local yawDeviation = maxAngle * (math.random() ^ 0.7)
+		local yaw = if math.random() < 0.5 then yawDeviation else -yawDeviation
+		local dir = (CFrame.new(Vector3.zero, direction.Unit) * CFrame.Angles(pitch, yaw, 0))
+			:VectorToWorldSpace(-Vector3.zAxis)
+
+		local hit = Workspace:Raycast(muzzle, dir * range, params)
+		if hit then
+			local victimModel = hit.Instance:FindFirstAncestorOfClass("Model")
+			local isHead = hit.Instance.Name == "Head"
+				or (victimModel ~= nil and victimModel:FindFirstChild("Head") == hit.Instance)
+			local victim = victimModel and victimModel:FindFirstChildOfClass("Humanoid")
+			if victim and victim.Health > 0 then
+				victim:TakeDamage(if isHead then perHead else perBody)
+				if firstHitPos == nil then
+					firstVictimModel = victimModel
+				end
+			end
+			if firstHitPos == nil then
+				firstHitPos = hit.Position
+				firstHitType = if victim and victim.Health > 0 then "Character" else materialHitType(hit.Instance.Material)
+			end
+		end
 	end
-	local victimModel = hit.Instance:FindFirstAncestorOfClass("Model")
-	local victim = victimModel and victimModel:FindFirstChildOfClass("Humanoid")
-	if victim and victim.Health > 0 then
-		victim:TakeDamage(config.Damage or 20)
+
+	local payload: { [string]: any } = {
+		MuzzlePos = muzzle,
+		TracerEnd = if firstHitPos then firstHitPos else muzzle + direction.Unit * range,
+		HitType = firstHitType,
+		PowderType = config.PowderType or "Smokeless",
+	}
+	if firstVictimModel then
+		payload.HitType = "Character"
+		payload.VictimName = firstVictimModel.Name
+	end
+	if fxRemote then
+		fxRemote:FireAllClients(payload)
 	end
 end
 
@@ -229,9 +297,13 @@ function GunService.Start()
 	local fireRemote = Instance.new("RemoteEvent")
 	fireRemote.Name = "FireGun"
 	fireRemote.Parent = remotes
+	local gunFxRemote = Instance.new("RemoteEvent")
+	gunFxRemote.Name = "GunFX"
+	gunFxRemote.Parent = remotes
 	remotes.Parent = ReplicatedStorage
 	dropRemote.OnServerEvent:Connect(dropEquippedGun)
 	fireRemote.OnServerEvent:Connect(onFireGun)
+	fxRemote = gunFxRemote
 
 	if source then
 		for _, tool in source:GetChildren() do

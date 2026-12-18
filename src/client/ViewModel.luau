@@ -69,6 +69,9 @@ local sightPalmY: number? = nil -- muzzle-line height above the palm, from the m
 local aiming = false
 local aimAlpha = 0
 local hidingReal = false
+-- Palm-space reload offset (ReloadAnimator), rides the handle placement and
+-- the mirrored arms with it.
+local reloadOffset: CFrame? = nil
 
 local function setRealVisibility(character: Model?, hidden: boolean)
 	local value = if hidden then 1 else 0
@@ -162,6 +165,11 @@ local function update(dt: number)
 	local palmAim = Vector3.new(AIM_OFFSET.X, aimY, AIM_OFFSET.Z)
 	local palm = camera.CFrame * CFrame.new(HIP_OFFSET:Lerp(palmAim, aimAlpha))
 	local handle = palm * activeTool.Grip:Inverse()
+	-- Reload offset applies on top of the hold/aim pose, so gunParts placement
+	-- and the mirrored-arm `fromReal` chain both ride the reload.
+	if reloadOffset then
+		handle = handle * reloadOffset
+	end
 	for _, entry in gunParts do
 		entry.part.CFrame = handle * entry.relative
 	end
@@ -211,6 +219,7 @@ function ViewModel.Hide()
 	sightPalmY = nil
 	aiming = false
 	aimAlpha = 0
+	reloadOffset = nil
 end
 
 function ViewModel.Show(equipped: Tool)
@@ -308,6 +317,11 @@ end
 
 function ViewModel.SetAiming(isAiming: boolean)
 	aiming = isAiming
+end
+
+-- Palm-space offset applied on top of the normal hold/aim pose while reloading.
+function ViewModel.SetReloadOffset(offset: CFrame?)
+	reloadOffset = offset
 end
 
 -- World CFrame of the viewmodel handle for the currently shown gun, if any.

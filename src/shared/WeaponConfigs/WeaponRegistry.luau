@@ -20,18 +20,22 @@ local All: { WeaponConfig } = {
 
 local ById: { [string]: WeaponConfig } = {}
 local ByDisplayName: { [string]: WeaponConfig } = {}
+local ByToolName: { [string]: WeaponConfig } = {}
 
 for _, config in All do
 	assert(ById[config.Id] == nil, "Duplicate weapon Id: " .. config.Id)
 	assert(ByDisplayName[config.DisplayName] == nil, "Duplicate weapon DisplayName: " .. config.DisplayName)
+	assert(ByToolName[config.ToolName] == nil, "Duplicate weapon ToolName: " .. config.ToolName)
 	ById[config.Id] = config
 	ByDisplayName[config.DisplayName] = config
+	ByToolName[config.ToolName] = config
 end
 
 local WeaponRegistry = {
 	All = All,
 	ById = ById,
 	ByDisplayName = ByDisplayName,
+	ByToolName = ByToolName,
 }
 
 function WeaponRegistry.GetById(id: string): WeaponConfig?
@@ -40,6 +44,10 @@ end
 
 function WeaponRegistry.GetByDisplayName(displayName: string): WeaponConfig?
 	return ByDisplayName[displayName]
+end
+
+function WeaponRegistry.GetByToolName(toolName: string): WeaponConfig?
+	return ByToolName[toolName]
 end
 
 return WeaponRegistry
