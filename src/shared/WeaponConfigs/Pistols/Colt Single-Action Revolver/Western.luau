@@ -1,4 +1,4 @@
--- Western Revolver weapon configuration
+-- Colt Single-Action Revolver weapon configuration
 -- The visual model for this weapon is the sibling Model named the same as this folder.
 local folder = script.Parent
 

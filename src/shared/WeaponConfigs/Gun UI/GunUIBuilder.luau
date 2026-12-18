@@ -205,7 +205,13 @@ function GunUIBuilder.CreateHUD(parent: Instance): HUDReferences
 	title.Text = "WEAPON"
 	title.TextSize = 23
 	title.TextXAlignment = Enum.TextXAlignment.Left
-	title.TextTruncate = Enum.TextTruncate.AtEnd
+	-- Long gun names wrap to two lines and shrink to fit instead of truncating.
+	title.TextWrapped = true
+	title.TextScaled = true
+	local titleLimit = Instance.new("UITextSizeConstraint")
+	titleLimit.MaxTextSize = 23
+	titleLimit.MinTextSize = 10
+	titleLimit.Parent = title
 
 	local seal = makeFrame("Seal", card, UDim2.new(1, -19, 0, 13), UDim2.fromOffset(37, 37))
 	seal.AnchorPoint = Vector2.new(1, 0)
@@ -319,7 +325,7 @@ function GunUIBuilder.SetWeapon(weaponName: string, weaponClass: WeaponClass, ma
 	assert(isWeaponClass(weaponClass), "GunUIBuilder: invalid weapon class")
 	assert(type(maxAmmo) == "number" and isFinite(maxAmmo) and maxAmmo >= 1 and maxAmmo % 1 == 0, "GunUIBuilder: maxAmmo must be a positive finite integer")
 	local classStyle = Style.Classes[weaponClass]
-	-- The class seal carries its own color: jade for rifles, cinnabar the rest.
+	-- The class seal carries its own color: jade rifles, porcelain-blue shotguns, cinnabar pistols.
 	hud.Seal.BackgroundColor3 = classStyle.SealColor or Style.Colors.Cinnabar
 
 	for _, pip in hud.Pips do
@@ -346,15 +352,15 @@ function GunUIBuilder.SetWeapon(weaponName: string, weaponClass: WeaponClass, ma
 	for index = 1, maxAmmo do
 		local slot = makeFrame("Chamber" .. index, hud.PipContainer, UDim2.new(1 - (maxAmmo - index + 1) * slotFraction, 0, 0.5, 0), UDim2.new(slotFraction, 0, 1, 0))
 		slot.AnchorPoint = Vector2.new(0, 0.5)
-		local pip = makeFrame("Pip", slot, UDim2.fromScale(0.5, 0.5), UDim2.new(0.8, 0, 0, classStyle.PipHeight))
+		local pip = makeFrame("Pip", slot, UDim2.fromScale(0.5, 0.5), UDim2.new(0.8, 0, 0, Style.Pip.Height))
 		pip.AnchorPoint = Vector2.new(0.5, 0.5)
-		pip.BackgroundColor3 = classStyle.PipColor
+		pip.BackgroundColor3 = Style.Pip.Color
 		pip.BackgroundTransparency = 0.75
 		local limit = Instance.new("UISizeConstraint")
-		limit.MaxSize = Vector2.new(classStyle.PipWidth, classStyle.PipHeight)
+		limit.MaxSize = Vector2.new(Style.Pip.Width, Style.Pip.Height)
 		limit.Parent = pip
 		local corner = Instance.new("UICorner")
-		corner.CornerRadius = if classStyle.RoundPip then UDim.new(1, 0) else UDim.new(0, 2)
+		corner.CornerRadius = if Style.Pip.Round then UDim.new(1, 0) else UDim.new(0, 2)
 		corner.Parent = pip
 		table.insert(hud.Pips, pip)
 	end

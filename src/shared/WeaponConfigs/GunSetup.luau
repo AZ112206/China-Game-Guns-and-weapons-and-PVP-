@@ -17,22 +17,25 @@ local DEFAULT_SPEC: Spec = { Class = "Pistol", Length = 1.5 }
 -- the first-person sight line. Rifles are two-handed long guns; their shared
 -- diagonal (~3.3) comes from each mesh's aspect ratio so they also match.
 local Specs: { [string]: Spec } = {
-	["Flintlock Pistol"] = { Class = "Pistol", Length = 1.8 },
-	["Antique Pistol"] = { Class = "Pistol", Length = 2.0, Flip = true },
-	["Service Revolver"] = { Class = "Pistol", Length = 1.75 },
-	["Top break Revolver"] = { Class = "Pistol", Length = 1.9 },
-	["Vintage Pistol"] = { Class = "Pistol", Length = 1.8, Flip = true },
-	["Western Revolver"] = { Class = "Pistol", Length = 1.85, Flip = true },
+	["Engraved Brass Flintlock Pistol"] = { Class = "Pistol", Length = 1.8 },
+	["Qing Matchlock Pistol"] = { Class = "Pistol", Length = 2.0, Flip = true },
+	["Webley Mk IV Revolver"] = { Class = "Pistol", Length = 1.75 },
+	["Schofield Frontier Revolver"] = { Class = "Pistol", Length = 1.9 },
+	["Mauser C96 Box Cannon Pistol"] = { Class = "Pistol", Length = 1.8, Flip = true },
+	["Colt Single-Action Revolver"] = { Class = "Pistol", Length = 1.85, Flip = true },
 	-- Rifle handles sit at the stock; X-long rifle meshes have the muzzle at -X, hence Flip.
 	["Hanyang 88 Bolt-Action Rifle"] = { Class = "Rifle", Length = 3.26, Flip = true, GripBack = 0.19, GripHeight = 0.4 },
 	["Imperial Cavalry Carbine Rifile"] = { Class = "Rifle", Length = 3.25, Flip = true, GripBack = 0.19, GripHeight = 0.4 },
 	["Winchester 1873 Lever-Action Carbine Rifle"] = { Class = "Rifle", Length = 3.23, Flip = true, GripBack = 0.19, GripHeight = 0.4 },
 	["Qing Jingal Sharpshooter Rifile"] = { Class = "Rifle", Length = 3.27, LengthAxis = "Z", GripBack = 0.19, GripHeight = 0.4 },
+	-- Shotgun meshes share the rifle layout: handle at the stock, muzzle at -X.
+	["Double-Barrel Coach Gun Shotgun"] = { Class = "Shotgun", Length = 3.2, Flip = true, GripBack = 0.19, GripHeight = 0.4 },
+	["Qing Niǎoqiāng (Bird Gun) Shotgun"] = { Class = "Shotgun", Length = 3.26, Flip = true, GripBack = 0.19, GripHeight = 0.4 },
 }
 
--- Support hand on long guns: fraction of length forward of the palm, and studs below it.
-local SUPPORT_REACH = 0.34
-local SUPPORT_DROP = 0.3
+-- Support hand in palm space, beside and just ahead of the grip hand. Every gun
+-- class shares it so both arms lie together as one slab with no gap.
+local SUPPORT_HAND = Vector3.new(-0.1, 0.05, -0.15)
 
 local GunSetup = {}
 
@@ -69,13 +72,9 @@ function GunSetup.BarrelDirection(mesh: MeshPart, spec: Spec): Vector3
 	return mesh.CFrame.RightVector * direction
 end
 
--- Palm-space pose (-Z forward, Y up) of the support hand on long guns, or nil
--- for pistols, which keep the fixed two-hand grip.
-function GunSetup.SupportHand(spec: Spec): CFrame?
-	if spec.Class == "Pistol" then
-		return nil
-	end
-	return CFrame.new(0, -SUPPORT_DROP, -SUPPORT_REACH * spec.Length)
+-- Palm-space position of the left hand (-Z forward, Y up).
+function GunSetup.SupportHand(): CFrame
+	return CFrame.new(SUPPORT_HAND)
 end
 
 -- Mutates a Tool that is not parented to the workspace; the source place is never edited.

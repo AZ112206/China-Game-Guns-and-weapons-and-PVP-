@@ -1,4 +1,4 @@
--- Vintage Pistol weapon configuration
+-- Mauser C96 Box Cannon Pistol weapon configuration
 -- The visual model for this weapon is the sibling Model named the same as this folder.
 local folder = script.Parent
 

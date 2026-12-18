@@ -75,7 +75,13 @@ local function build(prompt: ProximityPrompt, inputType: Enum.ProximityPromptInp
 	local title = text("Title", card, UDim2.fromOffset(14, 9), UDim2.new(1, -68, 0, 26), Style.Fonts.Serif, 20)
 	title.Text = string.upper(gunName)
 	title.TextXAlignment = Enum.TextXAlignment.Left
-	title.TextTruncate = Enum.TextTruncate.AtEnd
+	-- Long gun names wrap to two lines and shrink to fit instead of truncating.
+	title.TextWrapped = true
+	title.TextScaled = true
+	local titleLimit = Instance.new("UITextSizeConstraint")
+	titleLimit.MaxTextSize = 20
+	titleLimit.MinTextSize = 9
+	titleLimit.Parent = title
 
 	local seal = frame("Seal", card, UDim2.new(1, -14, 0, 9), UDim2.fromOffset(30, 30))
 	seal.AnchorPoint = Vector2.new(1, 0)

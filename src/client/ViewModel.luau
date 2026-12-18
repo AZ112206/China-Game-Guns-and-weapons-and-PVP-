@@ -15,19 +15,20 @@ local HIP_OFFSET = Vector3.new(0.8, -0.62, -2.1)
 local AIM_OFFSET = Vector3.new(0.05, -0.3, -1.35)
 local SIGHT_DROP = 0.08
 local AIM_SPEED = 14
+-- While aiming the hands move apart and down (camera space) so the arms flank
+-- thin guns instead of covering them; each arm chain hangs from its wrist.
+local AIM_HAND_SPREAD = 0.1
+local AIM_HAND_DROP = -0.3
 
 -- First-person arm placement. The right hand is mirrored from the live rig
--- (its Tool weld position is the real third-person grip); the left hand is
--- fixed under the grip, and every segment beyond a wrist is synthesized in
+-- (its Tool weld position is the real third-person grip); the left hand copies
+-- its pose at the support position, and every segment beyond a wrist is synthesized in
 -- camera space, because the default tool-hold animation swings real upper
 -- arms through the camera when mirrored literally. R6 rigs have no separate
 -- hand part, so their whole straight-armed tool pose is mirrored instead.
 local ARM_MIRROR_RIGHT = "RightHand"
 local ARM_MIRROR_LEFT = "LeftHand"
 local R6_ARMS = { "Right Arm", "Left Arm" }
--- Support-grip position of the left hand, relative to the gun handle
--- (+X barrel forward, +Y up), with a mirrored yaw so the palm wraps the grip.
-local LEFT_HAND_RELATIVE = CFrame.new(0.03, -0.5, 0.1) * CFrame.Angles(0, math.rad(180), 0)
 -- Matches the live right hand's palm-space pose (fingers forward, wrist back); the left mesh is already mirrored.
 local SUPPORT_HAND_ROTATION = CFrame.Angles(math.rad(90), 0, 0)
 -- Wrist -> elbow directions in camera space (right, down, back); the aim
@@ -39,13 +40,13 @@ local JOINT_OVERLAP = 0.3
 local CHAIN_STRETCH = 1.8
 local CAP_TUCK = 0.12 -- how far a wrist cap sinks into its junction
 local FOREARM_DIR_RIGHT = Vector3.new(0.3, -1.0, 0.65).Unit
-local FOREARM_DIR_LEFT = Vector3.new(-0.3, -1.0, 0.65).Unit
+local FOREARM_DIR_LEFT = Vector3.new(0.5, -1.0, 0.65).Unit
 local UPPERARM_DIR_RIGHT = Vector3.new(0.35, -0.95, 0.7).Unit
-local UPPERARM_DIR_LEFT = Vector3.new(-0.35, -0.95, 0.7).Unit
+local UPPERARM_DIR_LEFT = Vector3.new(0.45, -0.95, 0.7).Unit
 local FOREARM_DIR_RIGHT_AIM = Vector3.new(0.45, -1.0, 0.35).Unit
-local FOREARM_DIR_LEFT_AIM = Vector3.new(-0.15, -1.0, 0.4).Unit
+local FOREARM_DIR_LEFT_AIM = Vector3.new(-0.45, -1.0, 0.35).Unit
 local UPPERARM_DIR_RIGHT_AIM = Vector3.new(0.5, -0.95, 0.4).Unit
-local UPPERARM_DIR_LEFT_AIM = Vector3.new(-0.18, -0.95, 0.45).Unit
+local UPPERARM_DIR_LEFT_AIM = Vector3.new(-0.5, -0.95, 0.4).Unit
 
 type ArmEntry = {
 	part: BasePart,
@@ -55,6 +56,7 @@ type ArmEntry = {
 	dirCamera: Vector3?, -- wrist -> elbow direction at hip, camera space
 	dirAim: Vector3?, -- tuck variant while aiming, camera space
 	relative: CFrame?, -- gun-relative placement, for fixed entries
+	side: number?, -- +1 right hand, -1 left hand; spreads apart while aiming
 }
 
 local ViewModel = {}
@@ -170,12 +172,13 @@ local function update(dt: number)
 	if realHandle and realHandle:IsA("BasePart") then
 		local fromReal = realHandle.CFrame:Inverse()
 		for _, entry in armParts do
+			local aimShift = camera.CFrame:VectorToWorldSpace(Vector3.new((entry.side or 0) * AIM_HAND_SPREAD, AIM_HAND_DROP, 0) * aimAlpha)
 			if entry.kind == "mirror" then
 				if entry.source and entry.source.Parent then
-					entry.part.CFrame = handle * fromReal * entry.source.CFrame
+					entry.part.CFrame = handle * fromReal * entry.source.CFrame + (if entry.side then aimShift else Vector3.zero)
 				end
 			elseif entry.kind == "fixed" then
-				entry.part.CFrame = handle * (entry.relative or CFrame.identity)
+				entry.part.CFrame = handle * (entry.relative or CFrame.identity) + (if entry.side then aimShift else Vector3.zero)
 			else
 				local anchor = entry.anchor
 				if anchor and anchor.Parent then
@@ -252,7 +255,7 @@ function ViewModel.Show(equipped: Tool)
 		if rightHand and rightHand:IsA("BasePart") and upperRight then
 			local handClone = cloneArmPart(rightHand)
 			handClone.Parent = built
-			table.insert(armParts, { part = handClone, source = rightHand, kind = "mirror" })
+			table.insert(armParts, { part = handClone, source = rightHand, kind = "mirror", side = 1 })
 
 			local forearmSource = character:FindFirstChild("RightLowerArm")
 			local forearm = cloneArmPart(forearmSource, CHAIN_STRETCH)
@@ -268,12 +271,12 @@ function ViewModel.Show(equipped: Tool)
 
 			local leftHand = character:FindFirstChild(ARM_MIRROR_LEFT)
 			local lowerLeft = character:FindFirstChild("LeftLowerArm")
-			if leftHand and leftHand:IsA("BasePart") and lowerLeft then
+			local upperLeft = character:FindFirstChild("LeftUpperArm")
+			if leftHand and leftHand:IsA("BasePart") and lowerLeft and upperLeft then
 				local leftHandClone = cloneArmPart(leftHand)
 				leftHandClone.Parent = built
-				local support = GunSetup.SupportHand(spec)
-				local leftRelative = if support then equipped.Grip * support * SUPPORT_HAND_ROTATION else LEFT_HAND_RELATIVE
-				table.insert(armParts, { part = leftHandClone, kind = "fixed", relative = leftRelative })
+				local supportRelative = equipped.Grip * GunSetup.SupportHand() * SUPPORT_HAND_ROTATION
+				table.insert(armParts, { part = leftHandClone, kind = "fixed", relative = supportRelative, side = -1 })
 
 				local leftForearm = cloneArmPart(lowerLeft, CHAIN_STRETCH)
 				leftForearm.Parent = built
@@ -282,12 +285,12 @@ function ViewModel.Show(equipped: Tool)
 				leftCap.part.Parent = built
 				table.insert(armParts, leftCap)
 
-				local leftUpper = cloneArmPart(character:FindFirstChild("LeftUpperArm"), CHAIN_STRETCH)
+				local leftUpper = cloneArmPart(upperLeft, CHAIN_STRETCH)
 				leftUpper.Parent = built
 				table.insert(armParts, { part = leftUpper, kind = "synth", anchor = leftForearm, dirCamera = UPPERARM_DIR_LEFT, dirAim = UPPERARM_DIR_LEFT_AIM })
 			end
 		else
-			-- R6: mirror the whole arms; the straight tool pose reads fine.
+			-- R6: mirror both arms; the straight tool pose reads fine.
 			for _, name in R6_ARMS do
 				local arm = character:FindFirstChild(name)
 				if arm and arm:IsA("BasePart") then
