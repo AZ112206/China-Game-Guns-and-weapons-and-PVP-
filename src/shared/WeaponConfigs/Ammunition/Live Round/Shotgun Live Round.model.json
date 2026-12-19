@@ -1,7 +1,5 @@
 {
-  "Name": "Shotgun Live Round",
   "ClassName": "Model",
-  "PrimaryPart": "geometry_0",
   "Children": [
     {
       "Name": "geometry_0",

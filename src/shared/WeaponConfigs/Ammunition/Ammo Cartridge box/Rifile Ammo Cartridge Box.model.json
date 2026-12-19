@@ -1,7 +1,5 @@
 {
-  "Name": "Rifile Ammo Cartridge Box",
   "ClassName": "Model",
-  "PrimaryPart": "geometry_0",
   "Children": [
     {
       "Name": "geometry_0",
