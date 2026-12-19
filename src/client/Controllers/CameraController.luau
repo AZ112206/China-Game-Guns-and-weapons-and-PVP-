@@ -1,8 +1,9 @@
 --!strict
 
--- CameraController: Left Shift toggles between first person and third person.
--- In third person the camera can orbit and zoom out, but CameraMinZoomDistance
--- keeps the scroll wheel from ever reaching first person; only Shift returns to it.
+-- CameraController: Hold Left Shift for first person; release returns to
+-- third person. In third person the camera can orbit and zoom out, but
+-- CameraMinZoomDistance keeps the scroll wheel from ever reaching first
+-- person; only Shift enters it.
 --
 -- Owned by the repo (Rojo); the leftover Studio-side StarterPlayerScripts.CameraController
 -- LocalScript stays disabled so only this copy runs.
@@ -32,28 +33,40 @@ local function applyMode()
 	end
 end
 
-local function toggle()
-	firstPerson = not firstPerson
+local function setFirstPerson(want: boolean)
+	if firstPerson == want then
+		return
+	end
+	firstPerson = want
 	applyMode()
 end
 
 function CameraController.Start()
-	-- Shift is not game-processed while chat has focus is checked explicitly;
-	-- shift lock is disabled because Shift now owns the camera toggle.
+	-- Hold to look: Shift goes to first person while held, and releasing it
+	-- returns to third person (shift lock is not used because Shift owns the camera).
 	UserInputService.InputBegan:Connect(function(input, gameProcessed)
 		if input.KeyCode ~= Enum.KeyCode.LeftShift then
 			return
 		end
+		-- Ignore presses that went to a focused chat/input box, but still honor
+		-- ordinary gameplay presses.
 		if gameProcessed and UserInputService:GetFocusedTextBox() ~= nil then
 			return
 		end
-		toggle()
+		setFirstPerson(true)
+	end)
+
+	UserInputService.InputEnded:Connect(function(input)
+		if input.KeyCode ~= Enum.KeyCode.LeftShift then
+			return
+		end
+		-- Releasing the key always returns to third person.
+		setFirstPerson(false)
 	end)
 
 	-- Start in third person with the zoom clamp applied on every spawn.
 	local function onCharacterAdded()
-		firstPerson = false
-		applyMode()
+		setFirstPerson(false)
 	end
 	player.CharacterAdded:Connect(onCharacterAdded)
 	if player.Character then
