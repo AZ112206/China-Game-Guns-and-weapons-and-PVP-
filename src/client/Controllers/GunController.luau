@@ -221,8 +221,11 @@ local function stopCursorAim()
 	end
 	shooting = false
 	RunService:UnbindFromRenderStep(SHOOT_BIND)
-	UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
-	UserInputService.MouseIconEnabled = false
+	-- Restore the normal pre-aim cursor state: a free mouse with the default
+	-- arrow icon visible. In first person the default camera scripts re-lock
+	-- the center and hide the icon on the following frame, so this is safe there.
+	UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+	UserInputService.MouseIconEnabled = true
 	AimIndicator.SetShootCursor(nil)
 end
 
