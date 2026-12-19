@@ -20,6 +20,7 @@ livePickups.Name = "GunPickupsLive"
 local lastDrop: { [Player]: number } = {}
 local lastShot: { [Player]: number } = {}
 local fxRemote: RemoteEvent? = nil
+local buyAmmoRemote: RemoteEvent? = nil
 
 local GunService = {}
 
@@ -37,6 +38,31 @@ local function holdsGun(player: Player, gunName: string): boolean
 	local backpack = player:FindFirstChildOfClass("Backpack")
 	return (backpack ~= nil and backpack:FindFirstChild(gunName) ~= nil)
 		or (player.Character ~= nil and player.Character:FindFirstChild(gunName) ~= nil)
+end
+
+-- Whether the player owns any gun of the given class (Pistol/Rifle/Shotgun).
+local function ownsGunOfClass(player: Player, ammoClass: string): boolean
+	local function matches(tool: Instance): boolean
+		return tool:IsA("Tool")
+			and tool:GetAttribute("IsGun") == true
+			and tool:GetAttribute("GunClass") == ammoClass
+	end
+	local backpack = player:FindFirstChildOfClass("Backpack")
+	if backpack then
+		for _, tool in backpack:GetChildren() do
+			if matches(tool) then
+				return true
+			end
+		end
+	end
+	if player.Character then
+		for _, tool in player.Character:GetChildren() do
+			if matches(tool) then
+				return true
+			end
+		end
+	end
+	return false
 end
 
 -- Weapon config lookup: the 12 WeaponConfigs keyed by Studio tool name.
@@ -178,6 +204,24 @@ local function onFireGun(player: Player, aimPoint: Vector3, isAiming: boolean?)
 	end
 end
 
+-- Ammo purchase: the client shows a confirm dialog and, on Yes, sends the shop
+-- box's class + quantity. The server verifies ownership of a matching gun and
+-- returns granted (true) or denied (false) to that one client.
+local function onBuyAmmo(player: Player, ammoClass: string, quantity: number)
+	if typeof(ammoClass) ~= "string" or typeof(quantity) ~= "number" then
+		return
+	end
+	if ammoClass ~= "Pistol" and ammoClass ~= "Rifle" and ammoClass ~= "Shotgun" then
+		return
+	end
+	if quantity < 1 or quantity > 1000 or quantity % 1 ~= 0 then
+		return
+	end
+	if buyAmmoRemote then
+		buyAmmoRemote:FireClient(player, ownsGunOfClass(player, ammoClass), ammoClass, quantity)
+	end
+end
+
 -- Builds a floating display copy of a gun; the Tool itself is only handed out on pickup.
 local function spawnPickup(gunName: string, handleCFrame: CFrame): boolean
 	local template = templates:FindFirstChild(gunName)
@@ -304,6 +348,12 @@ function GunService.Start()
 	dropRemote.OnServerEvent:Connect(dropEquippedGun)
 	fireRemote.OnServerEvent:Connect(onFireGun)
 	fxRemote = gunFxRemote
+
+	local buyRemote = Instance.new("RemoteEvent")
+	buyRemote.Name = "BuyAmmo"
+	buyRemote.Parent = remotes
+	buyRemote.OnServerEvent:Connect(onBuyAmmo)
+	buyAmmoRemote = buyRemote
 
 	if source then
 		for _, tool in source:GetChildren() do

@@ -146,14 +146,80 @@ local function build(prompt: ProximityPrompt, inputType: Enum.ProximityPromptInp
 	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
 end
 
+-- Draws the buy-ammo prompt in the same HUD theme as gun pickups, but with a
+-- tap (no hold) and a "BUY AMMO" action instead of "HOLD TO PICK UP".
+local function buildShop(prompt: ProximityPrompt, inputType: Enum.ProximityPromptInputType, adornee: Instance)
+	local ammoName = tostring(prompt:GetAttribute("AmmoName"))
+	local classStyle = Style.Classes[prompt:GetAttribute("AmmoClass") :: Style.WeaponClass] or Style.Classes.Pistol
+
+	local gui = Instance.new("BillboardGui")
+	gui.Name = "QingAmmoPrompt"
+	gui.Adornee = adornee
+	gui.AlwaysOnTop = true
+	gui.Size = UDim2.fromOffset(264, 82)
+	gui.StudsOffset = Vector3.new(0, 0.8, 0)
+	gui.ResetOnSpawn = false
+	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+
+	local card = frame("Card", gui, UDim2.fromScale(0, 0), UDim2.fromScale(1, 1))
+	card.BackgroundColor3 = Style.Colors.Lacquer
+	card.BackgroundTransparency = Style.Layout.CardTransparency
+	outline(card, Style.Colors.Brass, 0.05)
+	local inner = frame("InnerBorder", card, UDim2.fromOffset(4, 4), UDim2.new(1, -8, 1, -8))
+	outline(inner, Style.Colors.Brass, 0.5)
+
+	local title = text("Title", card, UDim2.fromOffset(14, 9), UDim2.new(1, -68, 0, 26), Style.Fonts.Serif, 20)
+	title.Text = string.upper(ammoName)
+	title.TextXAlignment = Enum.TextXAlignment.Left
+	title.TextWrapped = true
+	title.TextScaled = true
+	local titleLimit = Instance.new("UITextSizeConstraint")
+	titleLimit.MaxTextSize = 20
+	titleLimit.MinTextSize = 9
+	titleLimit.Parent = title
+
+	local seal = frame("Seal", card, UDim2.new(1, -14, 0, 9), UDim2.fromOffset(30, 30))
+	seal.AnchorPoint = Vector2.new(1, 0)
+	seal.BackgroundColor3 = classStyle.SealColor or Style.Colors.Cinnabar
+	seal.BackgroundTransparency = 0
+	outline(seal, Style.Colors.Brass, 0.2)
+	local chinese = text("SealChinese", seal, UDim2.fromOffset(1, 1), UDim2.new(1, -2, 1, -2), Style.Fonts.Serif, 14)
+	chinese.TextScaled = true
+	chinese.Text = classStyle.Chinese
+
+	local divider = frame("Divider", card, UDim2.fromOffset(14, 40), UDim2.new(1, -28, 0, 1))
+	divider.BackgroundColor3 = Style.Colors.Brass
+	divider.BackgroundTransparency = 0.25
+
+	local badge = frame("KeyBadge", card, UDim2.fromOffset(14, 47), UDim2.fromOffset(46, 20))
+	badge.BackgroundColor3 = Style.Colors.Brass
+	badge.BackgroundTransparency = 0.85
+	outline(badge, Style.Colors.Brass, 0.15)
+	local key = text("Key", badge, UDim2.fromOffset(0, 0), UDim2.fromScale(1, 1), Style.Fonts.SansBold, 13)
+	key.Text = keyLabel(prompt, inputType)
+	local action = text("Action", card, UDim2.fromOffset(68, 47), UDim2.new(1, -82, 0, 20), Style.Fonts.SansBold, 13)
+	action.Text = "BUY AMMO"
+	action.TextXAlignment = Enum.TextXAlignment.Left
+
+	prompt.PromptHidden:Connect(function()
+		gui:Destroy()
+	end)
+
+	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
+end
+
 -- Draws every gun pickup prompt in the HUD theme; other prompts keep their own style.
 function PickupPrompt.Start()
 	ProximityPromptService.PromptShown:Connect(function(prompt, inputType)
 		local adornee = prompt.Parent
-		if prompt.Style ~= Enum.ProximityPromptStyle.Custom or prompt:GetAttribute("GunName") == nil or not adornee then
+		if prompt.Style ~= Enum.ProximityPromptStyle.Custom or not adornee then
 			return
 		end
-		build(prompt, inputType, adornee)
+		if prompt:GetAttribute("GunName") ~= nil then
+			build(prompt, inputType, adornee)
+		elseif prompt:GetAttribute("AmmoName") ~= nil then
+			buildShop(prompt, inputType, adornee)
+		end
 	end)
 end
 

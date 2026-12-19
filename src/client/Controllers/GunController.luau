@@ -480,4 +480,40 @@ function GunController.Start()
 	end
 end
 
+-- Applies purchased ammo to every owned gun of the given class. The server has
+-- already verified ownership; this only raises the local reserve and refreshes
+-- the HUD when the equipped gun is affected.
+function GunController.GrantAmmo(ammoClass: string, quantity: number)
+	local backpack = player:FindFirstChildOfClass("Backpack")
+	local guns: { Tool } = {}
+	if backpack then
+		for _, item in backpack:GetChildren() do
+			if item:IsA("Tool") and item:GetAttribute("IsGun") == true then
+				table.insert(guns, item)
+			end
+		end
+	end
+	if player.Character then
+		for _, item in player.Character:GetChildren() do
+			if item:IsA("Tool") and item:GetAttribute("IsGun") == true then
+				table.insert(guns, item)
+			end
+		end
+	end
+	for _, tool in guns do
+		local config = WeaponRegistry.GetByToolName(tool.Name)
+		if config and config.WeaponClass == ammoClass then
+			local state = ammo[tool.Name]
+			if not state then
+				state = { Mag = config.MagSize, Reserve = config.ReserveAmmo }
+				ammo[tool.Name] = state
+			end
+			state.Reserve += quantity
+			if tool == current then
+				GunUIBuilder.UpdateAmmo(state.Mag, state.Reserve)
+			end
+		end
+	end
+end
+
 return GunController
