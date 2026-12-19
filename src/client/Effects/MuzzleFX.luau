@@ -9,6 +9,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
 local GunUIBuilder = require(ReplicatedStorage.Shared.WeaponConfigs["Gun UI"].GunUIBuilder)
+local AmmoFX = require(script.Parent.AmmoFX)
 
 local TEXTURE_FIRE = "rbxasset://textures/particles/fire_main.dds"
 local TEXTURE_SPARKS = "rbxasset://textures/particles/sparkles_main.dds"
@@ -296,7 +297,10 @@ local MuzzleFX = {}
 -- payload arrives from the server's GunFX RemoteEvent broadcast:
 function MuzzleFX.GunFX(payload: {
 	MuzzlePos: Vector3, -- world muzzle position
+	MuzzleCFrame: CFrame?, -- world muzzle CFrame for the Live Round (nil = skipped)
+	EjectCFrame: CFrame?, -- world eject port CFrame for the casing (nil = skipped)
 	TracerEnd: Vector3, -- world impact/end point
+	AmmoClass: string?, -- "Pistol" | "Rifle" | "Shotgun" (nil = no ammo FX)
 	HitType: string?, -- "Dust" | "Wood" | "Metal" | "Character" (nil = no surface hit)
 	PowderType: string, -- "BlackPowder" | "Smokeless"
 	VictimName: string?, -- character name when HitType == "Character"
@@ -331,6 +335,15 @@ function MuzzleFX.GunFX(payload: {
 	if hitType ~= nil then
 		drawImpactFX(tracerEnd, direction, hitType, victimName)
 	end
+
+	-- The Live Round flight visual and Spent Casing ejection, if this gun
+	-- config carries an ammo class and the server found its attachments.
+	AmmoFX.ShotFX({
+		MuzzleCFrame = payload.MuzzleCFrame,
+		EjectCFrame = payload.EjectCFrame,
+		TracerEnd = tracerEnd,
+		AmmoClass = payload.AmmoClass,
+	})
 end
 
 return MuzzleFX

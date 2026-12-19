@@ -1,0 +1,18 @@
+{
+  "Name": "Pistol Live Round",
+  "ClassName": "Model",
+  "PrimaryPart": "geometry_0",
+  "Children": [
+    {
+      "Name": "geometry_0",
+      "ClassName": "MeshPart",
+      "Properties": {
+        "MeshId": "rbxassetid://134090834460877",
+        "Size": [0.05796914175152779, 0.18, 0.05723072588443756],
+        "Color": [0.639215707779, 0.635294139385, 0.647058844566],
+        "Material": "Plastic",
+        "Massless": false
+      }
+    }
+  ]
+}

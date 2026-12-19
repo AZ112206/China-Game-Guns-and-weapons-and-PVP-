@@ -1,0 +1,18 @@
+{
+  "Name": "Rifile Ammo Cartridge Box",
+  "ClassName": "Model",
+  "PrimaryPart": "geometry_0",
+  "Children": [
+    {
+      "Name": "geometry_0",
+      "ClassName": "MeshPart",
+      "Properties": {
+        "MeshId": "rbxassetid://95882939424176",
+        "Size": [0.8199999332427979, 0.8874154090881348, 0.19439801573753358],
+        "Color": [0.639215707779, 0.635294139385, 0.647058844566],
+        "Material": "Plastic",
+        "Massless": false
+      }
+    }
+  ]
+}

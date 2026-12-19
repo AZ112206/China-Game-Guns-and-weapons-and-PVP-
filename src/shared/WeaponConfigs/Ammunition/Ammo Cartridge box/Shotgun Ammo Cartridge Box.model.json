@@ -1,0 +1,18 @@
+{
+  "Name": "Shotgun Ammo Cartridge Box",
+  "ClassName": "Model",
+  "PrimaryPart": "geometry_0",
+  "Children": [
+    {
+      "Name": "geometry_0",
+      "ClassName": "MeshPart",
+      "Properties": {
+        "MeshId": "rbxassetid://135189205934915",
+        "Size": [0.8944073915481567, 0.8874154090881348, 0.9],
+        "Color": [0.639215707779, 0.635294139385, 0.647058844566],
+        "Material": "Plastic",
+        "Massless": false
+      }
+    }
+  ]
+}

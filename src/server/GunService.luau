@@ -136,7 +136,29 @@ local function onFireGun(player: Player, aimPoint: Vector3, isAiming: boolean?)
 		return
 	end
 	local spec = GunSetup.GetSpec(tool.Name)
-	local muzzle = (mesh.CFrame * GunSetup.MuzzleCFrame(spec, mesh.Size)).Position
+
+	-- The attachments set by scripts/add_gun_attachments.luau are the marker
+	-- source; spec math stays as the fallback so a missing marker can never
+	-- break the shot, it only loses the projectile/casing visuals.
+	local muzzleCFrame: CFrame
+	local meshMuzzle = mesh:FindFirstChild("MuzzleAttachment")
+	if meshMuzzle and meshMuzzle:IsA("Attachment") then
+		muzzleCFrame = meshMuzzle.WorldCFrame
+	else
+		print("[GunService] MuzzleAttachment not found on " .. mesh:GetFullName()
+			.. " (falling back to GunSetup spec math)")
+		muzzleCFrame = mesh.CFrame * GunSetup.MuzzleCFrame(spec, mesh.Size)
+	end
+	local muzzle = muzzleCFrame.Position
+
+	local ejectCFrame: CFrame? = nil
+	local meshEject = mesh:FindFirstChild("EjectAttachment")
+	if meshEject and meshEject:IsA("Attachment") then
+		ejectCFrame = meshEject.WorldCFrame
+	else
+		print("[GunService] EjectAttachment not found on " .. mesh:GetFullName()
+			.. " (skipping spent-casing FX for this shot)")
+	end
 
 	local direction = aimPoint - muzzle
 	if direction.Magnitude < 0.5 then
@@ -191,10 +213,22 @@ local function onFireGun(player: Player, aimPoint: Vector3, isAiming: boolean?)
 
 	local payload: { [string]: any } = {
 		MuzzlePos = muzzle,
+		MuzzleCFrame = muzzleCFrame,
+		EjectCFrame = ejectCFrame,
 		TracerEnd = if firstHitPos then firstHitPos else muzzle + direction.Unit * range,
 		HitType = firstHitType,
 		PowderType = config.PowderType or "Smokeless",
 	}
+	local weaponClass: any = config.WeaponClass
+	if weaponClass == "Pistol" or weaponClass == "Rifle" or weaponClass == "Shotgun" then
+		payload.AmmoClass = weaponClass
+	else
+		print("[GunService] Unknown WeaponClass "
+			.. tostring(weaponClass)
+			.. " on tool "
+			.. tool.Name
+			.. "; skipping Live Round / Spent Casing FX")
+	end
 	if firstVictimModel then
 		payload.HitType = "Character"
 		payload.VictimName = firstVictimModel.Name

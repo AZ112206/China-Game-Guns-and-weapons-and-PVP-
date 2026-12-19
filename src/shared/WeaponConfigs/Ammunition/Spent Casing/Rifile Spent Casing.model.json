@@ -1,0 +1,18 @@
+{
+  "Name": "Rifile Spent Casing",
+  "ClassName": "Model",
+  "PrimaryPart": "geometry_0",
+  "Children": [
+    {
+      "Name": "geometry_0",
+      "ClassName": "MeshPart",
+      "Properties": {
+        "MeshId": "rbxassetid://98547347794254",
+        "Size": [0.04351598769426346, 0.29999998211860659, 0.04490004107356072],
+        "Color": [0.639215707779, 0.635294139385, 0.647058844566],
+        "Material": "Plastic",
+        "Massless": false
+      }
+    }
+  ]
+}

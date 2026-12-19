@@ -1,0 +1,18 @@
+{
+  "Name": "Shotgun Spent Casing",
+  "ClassName": "Model",
+  "PrimaryPart": "geometry_0",
+  "Children": [
+    {
+      "Name": "geometry_0",
+      "ClassName": "MeshPart",
+      "Properties": {
+        "MeshId": "rbxassetid://99832313627428",
+        "Size": [0.0769733265042305, 0.2600000202655792, 0.07670824229717255],
+        "Color": [0.639215707779, 0.635294139385, 0.647058844566],
+        "Material": "Plastic",
+        "Massless": false
+      }
+    }
+  ]
+}

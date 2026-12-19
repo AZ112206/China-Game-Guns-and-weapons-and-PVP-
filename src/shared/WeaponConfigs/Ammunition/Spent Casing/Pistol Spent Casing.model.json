@@ -1,0 +1,18 @@
+{
+  "Name": "Pistol Spent Casing",
+  "ClassName": "Model",
+  "PrimaryPart": "geometry_0",
+  "Children": [
+    {
+      "Name": "geometry_0",
+      "ClassName": "MeshPart",
+      "Properties": {
+        "MeshId": "rbxassetid://128942098896273",
+        "Size": [0.14999999105930329, 0.07814729958772659, 0.0797593891620636],
+        "Color": [0.639215707779, 0.635294139385, 0.647058844566],
+        "Material": "Plastic",
+        "Massless": true
+      }
+    }
+  ]
+}

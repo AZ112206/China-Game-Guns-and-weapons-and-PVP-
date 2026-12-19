@@ -1,0 +1,18 @@
+{
+  "Name": "Pistol Ammo Cartridge Box",
+  "ClassName": "Model",
+  "PrimaryPart": "geometry_0",
+  "Children": [
+    {
+      "Name": "geometry_0",
+      "ClassName": "MeshPart",
+      "Properties": {
+        "MeshId": "rbxassetid://135569350744962",
+        "Size": [0.5999999642372131, 0.8874154090881348, 0.24662570655345918],
+        "Color": [0.639215707779, 0.635294139385, 0.647058844566],
+        "Material": "Plastic",
+        "Massless": true
+      }
+    }
+  ]
+}
