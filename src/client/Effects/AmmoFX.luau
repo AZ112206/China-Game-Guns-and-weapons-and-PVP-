@@ -17,14 +17,15 @@ local CASING_LIFETIME = 4
 local CASING_SPIN = Vector3.new(0.5, 0.5, 0.5) -- radians/second in eject-frame space
 local TEMPLATE_WAIT_SECONDS = 2
 -- Enable the new visuals only after each gun's muzzle and ejection point
--- have been inspected against its own geometry.
-local CALIBRATED_PISTOLS: { [string]: boolean } = {
-	["Qing Matchlock Pistol"] = true,
-	["Engraved Brass Flintlock Pistol"] = true,
-	["Colt Single-Action Revolver"] = true,
-	["Webley Mk IV Revolver"] = true,
-	["Schofield Frontier Revolver"] = true,
-	["Mauser C96 Box Cannon Pistol"] = true,
+-- have been inspected against its own geometry. Each entry maps the gun's
+-- ToolName to the ammo class whose calibrated visuals it is enabled for.
+local CALIBRATED_GUNS: { [string]: string } = {
+	["Qing Matchlock Pistol"] = "Pistol",
+	["Engraved Brass Flintlock Pistol"] = "Pistol",
+	["Colt Single-Action Revolver"] = "Pistol",
+	["Webley Mk IV Revolver"] = "Pistol",
+	["Schofield Frontier Revolver"] = "Pistol",
+	["Mauser C96 Box Cannon Pistol"] = "Pistol",
 }
 
 local fxContainer: Folder? = nil
@@ -130,9 +131,9 @@ local function cloneTemplate(gunName: string, ammoClass: string, kind: string, a
 			part.CanQuery = false
 			part.CanTouch = false
 			part.CastShadow = false
-		elseif CALIBRATED_PISTOLS[gunName] and ammoClass == "Pistol"
+		elseif CALIBRATED_GUNS[gunName] == ammoClass
 			and part.Name == "AmmoClassStripe" and part:IsA("CylinderHandleAdornment") then
-			-- The real pistol texture already has its own markings. The
+			-- The real artwork already has its own markings. The
 			-- diagnostic stripe must not cover the artwork on shot clones.
 			part.Visible = false
 		end
@@ -215,8 +216,8 @@ end
 
 local function ejectCasing(gunName: string, ammoClass: string, eject: CFrame)
 	-- Untested guns keep their existing presentation until calibrated.
-	local calibratedPistol = CALIBRATED_PISTOLS[gunName] == true and ammoClass == "Pistol"
-	local model = cloneTemplate(gunName, ammoClass, "SpentCasing", calibratedPistol)
+	local calibrated = CALIBRATED_GUNS[gunName] == ammoClass
+	local model = cloneTemplate(gunName, ammoClass, "SpentCasing", calibrated)
 	if not model then
 		return
 	end
@@ -226,25 +227,30 @@ local function ejectCasing(gunName: string, ammoClass: string, eject: CFrame)
 		model:Destroy()
 		return
 	end
-	if calibratedPistol then
-		-- The supplied pistol round is Y-long and the casing is X-long.
-		-- Match the clone's length and cross-section without changing either
-		-- master, its mesh ID, or its appearance properties.
-		local round = cloneTemplate(gunName, ammoClass, "LiveRound", true)
-		local roundPart = round and round.PrimaryPart
-		if roundPart and primary:IsA("MeshPart") and roundPart:IsA("MeshPart") then
-			local size = roundPart.Size
-			primary.Size = Vector3.new(size.Y, size.X, size.Z)
-			local stripe = primary:FindFirstChild("AmmoClassStripe")
-			if stripe and stripe:IsA("CylinderHandleAdornment") then
-				stripe.Height = primary.Size.X * 0.12
-				stripe.Radius = math.max(primary.Size.Y, primary.Size.Z) * 0.515
-				stripe.CFrame = CFrame.new(-primary.Size.X * 0.15, 0, 0) * CFrame.Angles(0, math.pi / 2, 0)
+	if calibrated then
+		if ammoClass == "Pistol" then
+			-- The supplied pistol round is Y-long and the casing is X-long.
+			-- Match the clone's length and cross-section without changing either
+			-- master, its mesh ID, or its appearance properties.
+			local round = cloneTemplate(gunName, ammoClass, "LiveRound", true)
+			local roundPart = round and round.PrimaryPart
+			if roundPart and primary:IsA("MeshPart") and roundPart:IsA("MeshPart") then
+				local size = roundPart.Size
+				primary.Size = Vector3.new(size.Y, size.X, size.Z)
+				local stripe = primary:FindFirstChild("AmmoClassStripe")
+				if stripe and stripe:IsA("CylinderHandleAdornment") then
+					stripe.Height = primary.Size.X * 0.12
+					stripe.Radius = math.max(primary.Size.Y, primary.Size.Z) * 0.515
+					stripe.CFrame = CFrame.new(-primary.Size.X * 0.15, 0, 0) * CFrame.Angles(0, math.pi / 2, 0)
+				end
+			else
+				warn(string.format("[AmmoFX] Gun %s: cannot match casing dimensions to pistol round", gunName))
 			end
+			if round then round:Destroy() end
 		else
-			warn(string.format("[AmmoFX] Gun %s: cannot match casing dimensions to pistol round", gunName))
+			-- Rifle and shotgun casings are Y-long like their rounds and keep
+			-- their calibrated master dimensions as-is.
 		end
-		if round then round:Destroy() end
 		model.Parent = getContainer()
 		CasingMotion.Start(model, eject, CASING_LIFETIME)
 		return

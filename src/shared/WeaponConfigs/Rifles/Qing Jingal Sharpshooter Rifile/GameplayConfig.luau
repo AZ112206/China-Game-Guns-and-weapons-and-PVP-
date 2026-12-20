@@ -1,9 +1,9 @@
 --!strict
 local WeaponTypes = require(script.Parent.Parent.Parent.WeaponConfig)
 
-local MartiniHenry: WeaponTypes.WeaponConfig = {
-	Id = "MartiniHenry",
-	DisplayName = "Qing Martini-Henry",
+local QingJingal: WeaponTypes.WeaponConfig = {
+	Id = "QingJingal",
+	DisplayName = "Qing Jingal Sharpshooter",
 	WeaponClass = "Rifle",
 	ToolName = "Qing Jingal Sharpshooter Rifile",
 	PurchaseType = "Starter",
@@ -37,4 +37,4 @@ local MartiniHenry: WeaponTypes.WeaponConfig = {
 	Sounds = { Fire = "", Reload = "", Empty = "" },
 }
 
-return MartiniHenry
+return QingJingal
