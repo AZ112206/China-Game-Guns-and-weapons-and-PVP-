@@ -21,6 +21,10 @@ local TEMPLATE_WAIT_SECONDS = 2
 local CALIBRATED_PISTOLS: { [string]: boolean } = {
 	["Qing Matchlock Pistol"] = true,
 	["Engraved Brass Flintlock Pistol"] = true,
+	["Colt Single-Action Revolver"] = true,
+	["Webley Mk IV Revolver"] = true,
+	["Schofield Frontier Revolver"] = true,
+	["Mauser C96 Box Cannon Pistol"] = true,
 }
 
 local fxContainer: Folder? = nil
