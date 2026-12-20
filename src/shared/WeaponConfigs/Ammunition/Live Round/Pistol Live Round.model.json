@@ -6,8 +6,9 @@
       "ClassName": "MeshPart",
       "Properties": {
         "MeshId": "rbxassetid://134090834460877",
+        "TextureID": "rbxassetid://94332046990703",
         "Size": [0.051528126001358032, 0.16000001132488251, 0.050871755927801132],
-        "Color": [0.639215707779, 0.635294139385, 0.647058844566],
+        "Color": [1, 1, 1],
         "Material": "Plastic",
         "Massless": false
       },

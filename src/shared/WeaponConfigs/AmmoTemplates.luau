@@ -2,6 +2,7 @@
 
 -- Server initialization must finish before fire remotes are exposed. These
 -- are the actual replicated masters, never the transient shot-effect clones.
+local AssetService = game:GetService("AssetService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
@@ -62,6 +63,54 @@ end
 local function longestExtent(size: Vector3): number
 	assert(isPositiveFinite(size.X) and isPositiveFinite(size.Y) and isPositiveFinite(size.Z), "zero or non-finite extent")
 	return math.max(size.X, size.Y, size.Z)
+end
+
+local function repairPistolMesh(model: Model)
+	local mesh: MeshPart? = nil
+	for _, descendant in model:GetDescendants() do
+		if descendant:IsA("BasePart") then
+			assert(descendant:IsA("MeshPart") and descendant.Parent == model and not mesh,
+				"expected exactly one directly parented MeshPart")
+			mesh = descendant
+		end
+	end
+	assert(mesh, "pistol master has no directly parented MeshPart")
+
+	local meshId = mesh.MeshId
+	assert(meshId ~= "", "pistol mesh is missing MeshId")
+	if mesh.MeshSize ~= Vector3.zero then
+		longestExtent(mesh.MeshSize)
+		return
+	end
+
+	local originalSize = mesh.Size
+	local originalTexture = mesh.TextureID
+	longestExtent(originalSize)
+	local reference: MeshPart? = nil
+	local applyAttempted = false
+	local ok, result = pcall(function()
+		reference = AssetService:CreateMeshPartAsync(Content.fromUri(meshId))
+		assert(reference.MeshId == meshId, "reference mesh ID does not match pistol mesh")
+		longestExtent(reference.MeshSize)
+		applyAttempted = true
+		mesh:ApplyMesh(reference)
+	end)
+	local restored, restoreError = true, nil
+	if applyAttempted then
+		restored, restoreError = pcall(function()
+			mesh.Size = originalSize
+			mesh.TextureID = originalTexture
+		end)
+	end
+	if reference then
+		reference:Destroy()
+	end
+	assert(ok, tostring(result))
+	assert(restored, tostring(restoreError))
+	assert(mesh.MeshId == meshId, "repaired pistol mesh ID changed")
+	longestExtent(mesh.MeshSize)
+	assert(mesh.Size == originalSize and mesh.TextureID == originalTexture,
+		"repaired pistol mesh size or texture changed")
 end
 
 local function printExtents(model: Model, path: string): boolean
@@ -142,6 +191,9 @@ end
 local function initializeModel(model: Model, spec: TemplateSpec, path: string): boolean
 	local ok, result = pcall(function()
 		assert(model:FindFirstChildWhichIsA("BasePart", true), "model has no BasePart")
+		if spec.Class == "Pistol" then
+			repairPistolMesh(model)
+		end
 		local currentLongest = longestExtent(model:GetExtentsSize())
 		local currentScale = model:GetScale()
 		assert(isPositiveFinite(currentScale), "invalid model scale")
