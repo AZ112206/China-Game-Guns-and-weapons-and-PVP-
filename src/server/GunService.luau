@@ -14,9 +14,10 @@ local PICKUP_DISTANCE = 8
 local PICKUP_HOLD_SECONDS = 0.8
 local DROP_COOLDOWN = 0.5
 local DROP_HOVER = 1.3
--- Starter rack: place-file pickups (Workspace.GunPickups) keep their spots;
--- every registered gun they leave out takes the next slot on this row instead,
--- so rifles and shotguns are always pickable like the pistols.
+-- Starter rack fallback: if the place file has no pistol pickups at all, the
+-- long-gun row falls back to this anchor. Place-file pickups keep their spots;
+-- every registered gun missing from the map joins this row, so rifles and
+-- shotguns are always pickable like the pistols.
 local RACK_ORIGIN = Vector3.new(-12, 0, -10)
 local RACK_SPACING = 4
 
@@ -282,6 +283,33 @@ local function spawnPickup(gunName: string, handleCFrame: CFrame): boolean
 	mesh.CanCollide = false
 	mesh.CanTouch = false
 
+	-- The Handle-to-mesh offset stored inside each pickup Tool is not
+	-- trustworthy (several long guns carry offsets tens of studs below their
+	-- Handle, so their pickups spawned buried under the map). Each spawn
+	-- therefore probes the real floor above the mesh's X/Z column and parks
+	-- there, orientation preserved — but only when the raw placement is
+	-- BELOW that landing point; a placement that is already at or above the
+	-- floor (correctly placed pistols, dropped guns) is left untouched, so
+	-- the probe can never teleport a healthy placement on top of a roof.
+	local exclusion: { Instance } = { livePickups }
+	for _, pl in Players:GetPlayers() do
+		if pl.Character then table.insert(exclusion, pl.Character) end
+	end
+	local landingParams = RaycastParams.new()
+	landingParams.FilterType = Enum.RaycastFilterType.Exclude
+	-- Assigned once after building the array: mutating the getter's returned
+	-- copy is silently discarded.
+	landingParams.FilterDescendantsInstances = exclusion
+	local probeOrigin = Vector3.new(mesh.Position.X, math.max(mesh.Position.Y, 0) + 30, mesh.Position.Z)
+	local landing = Workspace:Raycast(probeOrigin, Vector3.new(0, -120, 0), landingParams)
+	if landing then
+		local base = landing.Position + Vector3.new(0, DROP_HOVER, 0)
+		local pivot = mesh.CFrame.Position
+		if pivot.Y < base.Y - 0.4 then
+			mesh.CFrame = CFrame.new(pivot.X, base.Y, pivot.Z) * mesh.CFrame.Rotation
+		end
+	end
+
 	local model = Instance.new("Model")
 	model.Name = gunName .. " Pickup"
 	mesh.Parent = model
@@ -346,60 +374,72 @@ local function dropEquippedGun(player: Player)
 	end
 end
 
--- One starter-rack slot: a downward ground probe from well above, the same
--- pattern as dropEquippedGun, landing the pickup DROP_HOVER above the floor.
--- Spawns are excluded so the probe always reads the real floor, never a
--- neighbouring pickup's hover shell, even with unusual template geometry.
-local function rackSlotCFrame(slotOrigin: Vector3): CFrame
-	local params = RaycastParams.new()
-	params.FilterType = Enum.RaycastFilterType.Exclude
-	params.FilterDescendantsInstances = { livePickups }
-	local probe = Workspace:Raycast(slotOrigin + Vector3.new(0, 24, 0), Vector3.new(0, -48, 0), params)
-	local groundY = if probe then probe.Position.Y else slotOrigin.Y
-	return CFrame.new(slotOrigin.X, groundY + DROP_HOVER, slotOrigin.Z)
-end
-
--- After the place-file pickups are handled, spawn every missing registered gun
--- onto the starter rack so rifles and shotguns are always present with the
--- pistols. Templates persist in ServerStorage.GunTemplates across sessions;
--- a gun without one needs a single manual placement in Workspace.GunPickups.
-local function spawnMissingGunsOnRack(): ()
-	-- A pickup counts as present if it lives in ANY pickup folder: the fresh
-	-- live folder, a leftover saved "GunPickupsLive", or the source folder.
-	local function pickupPresent(toolName: string): boolean
-		for _, folder in Workspace:GetChildren() do
-			if folder:IsA("Folder") and (folder.Name == "GunPickups" or folder.Name == "GunPickupsLive") then
-				for _, existing in folder:GetChildren() do
-					if existing:IsA("Model") and existing.Name == toolName .. " Pickup" then
-						return true
-					end
-				end
-			end
+-- After the place-file pickups spawn, curate the long guns: every rifle and
+-- shotgun is respawned onto one row starting right of the rightmost live
+-- pistol at the pistol row's depth, so nothing depends on the scattered (and
+-- offset-broken) placed long-gun positions. Pistols keep their placed spots;
+-- if no pistol spawned at all, the fallback anchor constants are used.
+local function arrangeLongGunRow(): ()
+	-- Anchor from the live pistol pickups themselves, robust to future
+	-- rearrangements of the row.
+	local pistolNames: { [string]: boolean } = {}
+	for _, config in WeaponRegistry.All do
+		if config.WeaponClass == "Pistol" then
+			pistolNames[config.ToolName .. " Pickup"] = true
 		end
-		return false
+	end
+	local pistolCount = 0
+	local maxPistolX = -math.huge
+	local zSum = 0
+	for _, existing in livePickups:GetChildren() do
+		if existing:IsA("Model") and pistolNames[existing.Name] then
+			pistolCount += 1
+			local pivot = existing:GetPivot().Position
+			maxPistolX = math.max(maxPistolX, pivot.X)
+			zSum += pivot.Z
+		end
+	end
+	local rowStartX = RACK_ORIGIN.X
+	local rowZ = RACK_ORIGIN.Z
+	if pistolCount > 0 then
+		rowStartX = maxPistolX
+		rowZ = zSum / pistolCount
 	end
 
-	local rackSpawned: { string } = {}
-	local nextSlot = RACK_ORIGIN
+	-- The row slots are laid out at hover height; spawnPickup's landing probe
+	-- sets the true floor Y from the slot's X/Z column.
+	local spawned: { string } = {}
+	local slotIndex = 0
 	for _, config in WeaponRegistry.All do
-		if pickupPresent(config.ToolName) then
+		if config.WeaponClass == "Pistol" then
 			continue
 		end
-		if not templates:FindFirstChild(config.ToolName) then
-			warn("[GunService] Starter rack: no template for " .. config.ToolName
-				.. "; place its pickup once in Workspace.GunPickups and rerun to adopt it")
-		elseif spawnPickup(config.ToolName, rackSlotCFrame(nextSlot) * CFrame.Angles(0, math.rad(90), 0)) then
-			table.insert(rackSpawned, config.DisplayName)
-		else
-			warn("[GunService] Starter rack: " .. config.ToolName
-				.. " template is unusable; place its pickup once in Workspace.GunPickups and rerun")
+		slotIndex += 1
+		for _, existing in livePickups:GetChildren() do
+			if existing:IsA("Model") and existing.Name == config.ToolName .. " Pickup" then
+				existing:Destroy()
+				break
+			end
 		end
-		nextSlot += Vector3.new(RACK_SPACING, 0, 0)
+		if templates:FindFirstChild(config.ToolName) then
+			local slotCFrame = CFrame.new(Vector3.new(
+				rowStartX + slotIndex * RACK_SPACING, RACK_ORIGIN.Y + 10, rowZ))
+			if spawnPickup(config.ToolName, slotCFrame) then
+				table.insert(spawned, config.DisplayName)
+			else
+				warn("[GunService] Long-gun row: " .. config.ToolName
+					.. " template is unusable; place its pickup once in Workspace.GunPickups and rerun")
+			end
+		else
+			warn("[GunService] Long-gun row: no template for " .. config.ToolName
+				.. "; place its pickup once in Workspace.GunPickups and rerun to adopt it")
+		end
 	end
-	if #rackSpawned > 0 then
-		print(string.format("[GunService] Starter rack: spawned %d gun(s) near (x=%.1f, z=%.1f, spacing %.1f): ",
-			#rackSpawned, RACK_ORIGIN.X, RACK_ORIGIN.Z, RACK_SPACING) .. table.concat(rackSpawned, ", "))
+	if #spawned > 0 then
+		print(string.format("[GunService] Long-gun row: placed %d gun(s) starting right of x=%.1f at z=%.1f (spacing %.1f): ",
+			#spawned, rowStartX, rowZ, RACK_SPACING) .. table.concat(spawned, ", "))
 	end
+end
 end
 
 -- Dying would otherwise delete carried guns for good, so they fall as pickups.
@@ -468,13 +508,20 @@ function GunService.Start()
 				template.Parent = templates
 				tool:Destroy()
 				spawnPickup(gunName, origin)
+			else
+				-- A silently-skipped pickup looks like a missing gun on the map;
+				-- call it out so the rack's "no template" warnings make sense.
+				local childHandle = tool:FindFirstChildWhichIsA("BasePart", true)
+				warn("[GunService] Workspace.GunPickups child " .. tool:GetFullName()
+					.. " (" .. tool.ClassName .. (childHandle and ", top part " .. childHandle.Name or "")
+					.. ") is not a Tool with a Handle; it is not adopted as a pickup template")
 			end
 		end
 	end
 
-	-- Then fill the gaps: any registered gun the place file lacks joins the
-	-- starter rack, so rifles and shotguns spawn beside the pistols.
-	spawnMissingGunsOnRack()
+	-- Then curate the layout: the rifles and shotguns respawn onto one row
+	-- starting right of the rightmost pistol, at the pistol row's depth.
+	arrangeLongGunRow()
 
 	local function track(player: Player)
 		player.CharacterAdded:Connect(function(character)
