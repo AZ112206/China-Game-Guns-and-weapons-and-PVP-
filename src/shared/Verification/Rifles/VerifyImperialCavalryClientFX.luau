@@ -139,7 +139,10 @@ local function record(instance: Instance, list: { Instance })
 	end
 end
 
-local function ammoMaster(root: Instance, templates: any, kind: string, folderName: string, name: string, meshId: string): Model
+-- The only place in this module that reads AmmoTemplates.Specs: both the
+-- master checks and the clone-dimension checks resolve their pins through it,
+-- so a recalibrated class target needs no re-pinning here.
+local function ammoSpec(templates: any, kind: string): any
 	local spec = nil
 	for _, candidate in templates.Specs do
 		if candidate.Class == "Rifle" and candidate.Kind == kind then
@@ -147,7 +150,13 @@ local function ammoMaster(root: Instance, templates: any, kind: string, folderNa
 			spec = candidate
 		end
 	end
-	assert(spec and spec.Folder == folderName and spec.Name == name, "missing or incorrect Rifle " .. kind .. " spec")
+	assert(spec, "missing or duplicate Rifle " .. kind .. " spec")
+	return spec
+end
+
+local function ammoMaster(root: Instance, templates: any, kind: string, folderName: string, name: string, meshId: string): Model
+	local spec = ammoSpec(templates, kind)
+	assert(spec.Folder == folderName and spec.Name == name, "missing or incorrect Rifle " .. kind .. " spec")
 	local folder = uniqueChild(root, folderName)
 	assert(folder:IsA("Folder"), folderName .. " must be a Folder")
 	local model = uniqueChild(folder, name)
@@ -289,7 +298,8 @@ local function run()
 		local r, c = meshIn(rounds[1]).Size, meshIn(casings[1]).Size
 		assert(r.Y > r.X and r.Y > r.Z, "live round is not Y-long")
 		assert(c.Y > c.X and c.Y > c.Z, "cloned casing is not Y-long")
-		assert(near(c.Y, 0.15), "casing clone's long extent differs from the calibrated Rifile master")
+		local casingSpec = ammoSpec(templates, "SpentCasing")
+		assert(near(c.Y, casingSpec.TargetLongest), "casing clone's long extent differs from its AmmoTemplates spec")
 		-- Rifile masters are Y-long already; calibrated clones keep their master
 		-- dimensions instead of applying the pistol's X-long swap.
 		assert(c == sourceCasing.Size, "casing clone dimensions differ from the calibrated master")

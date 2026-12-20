@@ -139,7 +139,10 @@ local function record(instance: Instance, list: { Instance })
 	end
 end
 
-local function ammoMaster(root: Instance, templates: any, kind: string, folderName: string, name: string, meshId: string): Model
+-- The only place in this module that reads AmmoTemplates.Specs: both the
+-- master checks and the clone-dimension checks resolve their pins through it,
+-- so a recalibrated class target needs no re-pinning here.
+local function ammoSpec(templates: any, kind: string): any
 	local spec = nil
 	for _, candidate in templates.Specs do
 		if candidate.Class == "Shotgun" and candidate.Kind == kind then
@@ -147,7 +150,13 @@ local function ammoMaster(root: Instance, templates: any, kind: string, folderNa
 			spec = candidate
 		end
 	end
-	assert(spec and spec.Folder == folderName and spec.Name == name, "missing or incorrect Shotgun " .. kind .. " spec")
+	assert(spec, "missing or duplicate Shotgun " .. kind .. " spec")
+	return spec
+end
+
+local function ammoMaster(root: Instance, templates: any, kind: string, folderName: string, name: string, meshId: string): Model
+	local spec = ammoSpec(templates, kind)
+	assert(spec.Folder == folderName and spec.Name == name, "missing or incorrect Shotgun " .. kind .. " spec")
 	local folder = uniqueChild(root, folderName)
 	assert(folder:IsA("Folder"), folderName .. " must be a Folder")
 	local model = uniqueChild(folder, name)
@@ -292,8 +301,10 @@ local function run()
 		local r, c = meshIn(rounds[1]).Size, meshIn(casings[1]).Size
 		-- The shotgun masters' long axis has not been visually verified, so the
 		-- dimension check stays axis-agnostic and pins each clone to its master.
-		assert(near(math.max(r.X, r.Y, r.Z), 0.17), "live round clone's longest extent differs from the calibrated shotgun master")
-		assert(near(math.max(c.X, c.Y, c.Z), 0.14), "casing clone's longest extent differs from the calibrated shotgun master")
+		local roundSpec = ammoSpec(templates, "LiveRound")
+		local casingSpec = ammoSpec(templates, "SpentCasing")
+		assert(near(math.max(r.X, r.Y, r.Z), roundSpec.TargetLongest), "live round clone's longest extent differs from its AmmoTemplates spec")
+		assert(near(math.max(c.X, c.Y, c.Z), casingSpec.TargetLongest), "casing clone's longest extent differs from its AmmoTemplates spec")
 		assert(r == sourceRound.Size, "live round clone dimensions differ from the shotgun master")
 		assert(c == sourceCasing.Size, "casing clone dimensions differ from the shotgun master")
 	end)

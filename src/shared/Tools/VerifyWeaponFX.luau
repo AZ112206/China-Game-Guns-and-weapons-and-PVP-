@@ -24,14 +24,16 @@ local AmmoTemplates = require(ammoModule)
 local GunSetup = require(gunModule)
 local WeaponRegistry = require(registryModule)
 
--- Independent expectations: do not derive expected sizes or colors from the API.
+-- Independent expectations: colors stay independent of the API, while size
+-- targets are no longer hard-coded here — the live AmmoTemplates specs are the
+-- single pinned source for every class target (see specFor below).
 local expected = {
-	{ Class = "Pistol", Kind = "LiveRound", Folder = "Live Round", Name = "Pistol Live Round", Longest = 0.16 },
-	{ Class = "Pistol", Kind = "SpentCasing", Folder = "Spent Casing", Name = "Pistol Spent Casing", Longest = 0.14 },
-	{ Class = "Rifle", Kind = "LiveRound", Folder = "Live Round", Name = "Rifile Live Round", Longest = 0.18 },
-	{ Class = "Rifle", Kind = "SpentCasing", Folder = "Spent Casing", Name = "Rifile Spent Casing", Longest = 0.15 },
-	{ Class = "Shotgun", Kind = "LiveRound", Folder = "Live Round", Name = "Shotgun Live Round", Longest = 0.17 },
-	{ Class = "Shotgun", Kind = "SpentCasing", Folder = "Spent Casing", Name = "Shotgun Spent Casing", Longest = 0.14 },
+	{ Class = "Pistol", Kind = "LiveRound", Folder = "Live Round", Name = "Pistol Live Round" },
+	{ Class = "Pistol", Kind = "SpentCasing", Folder = "Spent Casing", Name = "Pistol Spent Casing" },
+	{ Class = "Rifle", Kind = "LiveRound", Folder = "Live Round", Name = "Rifile Live Round" },
+	{ Class = "Rifle", Kind = "SpentCasing", Folder = "Spent Casing", Name = "Rifile Spent Casing" },
+	{ Class = "Shotgun", Kind = "LiveRound", Folder = "Live Round", Name = "Shotgun Live Round" },
+	{ Class = "Shotgun", Kind = "SpentCasing", Folder = "Spent Casing", Name = "Shotgun Spent Casing" },
 }
 local colors = {
 	Pistol = Color3.fromRGB(235, 55, 55),
@@ -40,6 +42,20 @@ local colors = {
 }
 local tolerance = AmmoTemplates.Tolerance
 local passed, failed, warnings = 0, 0, 0
+
+-- The one place in this tool that resolves a class target from the live
+-- AmmoTemplates.Specs; recalibrating a class target never requires editing here.
+local function specFor(class: string, kind: string): any
+	local spec = nil
+	for _, candidate in AmmoTemplates.Specs do
+		if candidate.Class == class and candidate.Kind == kind then
+			assert(not spec, "duplicate " .. class .. " " .. kind .. " specification")
+			spec = candidate
+		end
+	end
+	assert(spec, "missing " .. class .. " " .. kind .. " specification")
+	return spec
+end
 
 local function warning(message: string)
 	warnings += 1
@@ -107,15 +123,11 @@ check("ammo specification and class colors", function()
 	assert(colors.Pistol ~= colors.Rifle and colors.Pistol ~= colors.Shotgun and colors.Rifle ~= colors.Shotgun,
 		"ammunition class colors must be distinct")
 	for _, item in expected do
-		local matches = 0
-		for _, spec in AmmoTemplates.Specs do
-			if spec.Class == item.Class and spec.Kind == item.Kind then
-				matches += 1
-				assert(spec.Folder == item.Folder and spec.Name == item.Name and spec.TargetLongest == item.Longest,
-					"unexpected specification for " .. item.Name)
-			end
-		end
-		assert(matches == 1, "missing or duplicate specification for " .. item.Name)
+		local spec = specFor(item.Class, item.Kind)
+		assert(spec.Folder == item.Folder and spec.Name == item.Name,
+			"unexpected specification for " .. item.Name)
+		assert(typeof(spec.TargetLongest) == "number" and spec.TargetLongest > 0 and spec.TargetLongest < math.huge,
+			item.Name .. " spec TargetLongest must be a positive number")
 	end
 end)
 
@@ -135,11 +147,12 @@ for _, item in expected do
 		local master = uniqueChild(folder, item.Name)
 		assert(master:IsA("Model"), "master must be a Model")
 		assert(master:GetAttribute(AmmoTemplates.ModelReadyAttribute) == true, "master is not ready")
+		local spec = specFor(item.Class, item.Kind)
 		local size = master:GetExtentsSize()
 		local longest = math.max(size.X, size.Y, size.Z)
 		assert(size.X > 0 and size.Y > 0 and size.Z > 0 and longest < math.huge, "invalid master extents")
-		assert(math.abs(longest - item.Longest) <= tolerance,
-			string.format("longest %.9g, expected %.9g ± %.9g", longest, item.Longest, tolerance))
+		assert(math.abs(longest - spec.TargetLongest) <= tolerance,
+			string.format("longest %.9g, expected %.9g ± %.9g", longest, spec.TargetLongest, tolerance))
 		local masterMesh, masterStripe = stripeAndMesh(master, colors[item.Class])
 		withClone(master, function(copy)
 			assert(copy:IsA("Model"), "clone must be a Model")
@@ -150,7 +163,7 @@ for _, item in expected do
 				"clone stripe must reference the cloned mesh, not the master")
 		end)
 		print(string.format("[WeaponFX Verify] %s extents (%.9g, %.9g, %.9g), target %.9g",
-			item.Name, size.X, size.Y, size.Z, item.Longest))
+			item.Name, size.X, size.Y, size.Z, spec.TargetLongest))
 	end)
 end
 

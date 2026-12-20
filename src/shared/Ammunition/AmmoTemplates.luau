@@ -15,16 +15,20 @@ export type TemplateSpec = {
 }
 
 local specs: { TemplateSpec } = {
-	-- Long-gun ammo is bore-fit like the pistol class: the pistol masters were
-	-- sized to leave its muzzle with the round centered in the bore, and the
-	-- rifle/shotgun "longest" values follow that same judgment (0.30/0.26 and
-	-- 0.26/0.22 were barrel-oversized by eye).
+	-- The pistol class is the user-anchored reference look (0.16 round with a
+	-- 0.0515 cross at scale; 0.14 casing) and is never re-calibrated here.
 	{ Class = "Pistol", Kind = "LiveRound", Folder = "Live Round", Name = "Pistol Live Round", TargetLongest = 0.16 },
 	{ Class = "Pistol", Kind = "SpentCasing", Folder = "Spent Casing", Name = "Pistol Spent Casing", TargetLongest = 0.14 },
-	{ Class = "Rifle", Kind = "LiveRound", Folder = "Live Round", Name = "Rifile Live Round", TargetLongest = 0.18 },
-	{ Class = "Rifle", Kind = "SpentCasing", Folder = "Spent Casing", Name = "Rifile Spent Casing", TargetLongest = 0.15 },
-	{ Class = "Shotgun", Kind = "LiveRound", Folder = "Live Round", Name = "Shotgun Live Round", TargetLongest = 0.17 },
-	{ Class = "Shotgun", Kind = "SpentCasing", Folder = "Spent Casing", Name = "Shotgun Spent Casing", TargetLongest = 0.14 },
+	-- Long-gun ammo is anchored to the pistol's absolute look (the user
+	-- repeatedly rejected larger candidates: 0.30/0.26 barrel-proportional
+	-- and 0.18/0.15 half-cut were both read as too big). Rifle meshes are
+	-- slimmer-aspect (cross/length 0.167) than the pistol round (0.32), so
+	-- at pistol lengths their cross-sections drop to about half — the user
+	-- accepted that reading: same length as the pistol, slimmer in the bore.
+	{ Class = "Rifle", Kind = "LiveRound", Folder = "Live Round", Name = "Rifile Live Round", TargetLongest = 0.16 },
+	{ Class = "Rifle", Kind = "SpentCasing", Folder = "Spent Casing", Name = "Rifile Spent Casing", TargetLongest = 0.13 },
+	{ Class = "Shotgun", Kind = "LiveRound", Folder = "Live Round", Name = "Shotgun Live Round", TargetLongest = 0.15 },
+	{ Class = "Shotgun", Kind = "SpentCasing", Folder = "Spent Casing", Name = "Shotgun Spent Casing", TargetLongest = 0.13 },
 }
 for _, spec in specs do
 	table.freeze(spec)
