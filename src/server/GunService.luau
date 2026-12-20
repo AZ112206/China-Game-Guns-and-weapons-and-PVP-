@@ -5,10 +5,10 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerStorage = game:GetService("ServerStorage")
 local Workspace = game:GetService("Workspace")
 
-local GunSetup = require(ReplicatedStorage.Shared.WeaponConfigs.GunSetup)
-local WeaponRegistry = require(ReplicatedStorage.Shared.WeaponConfigs.WeaponRegistry)
-local AmmoTemplates = require(ReplicatedStorage.Shared.WeaponConfigs.AmmoTemplates)
-local GunAttachmentAudit = require(ReplicatedStorage.Shared.WeaponConfigs.GunAttachmentAudit)
+local GunSetup = require(ReplicatedStorage.Shared.Guns.GunSetup)
+local WeaponRegistry = require(ReplicatedStorage.Shared.Guns.WeaponRegistry)
+local AmmoTemplates = require(ReplicatedStorage.Shared.Ammunition.AmmoTemplates)
+local GunAttachmentAudit = require(ReplicatedStorage.Shared.Guns.GunAttachmentAudit)
 
 local PICKUP_DISTANCE = 8
 local PICKUP_HOLD_SECONDS = 0.8
@@ -67,7 +67,7 @@ local function ownsGunOfClass(player: Player, ammoClass: string): boolean
 	return false
 end
 
--- Weapon config lookup: the 12 WeaponConfigs keyed by Studio tool name.
+-- Weapon config lookup: the 12 registered weapons keyed by Studio tool name.
 local function findConfig(gunName: string): any
 	return WeaponRegistry.GetByToolName(gunName)
 end

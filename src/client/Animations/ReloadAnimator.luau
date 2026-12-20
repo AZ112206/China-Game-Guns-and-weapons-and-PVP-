@@ -10,7 +10,7 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local WeaponTypes = require(ReplicatedStorage.Shared.WeaponConfigs.WeaponConfig)
+local WeaponTypes = require(ReplicatedStorage.Shared.Guns.WeaponConfig)
 
 type ReloadProfile = WeaponTypes.ReloadProfile
 type ReloadEvent = WeaponTypes.ReloadEvent

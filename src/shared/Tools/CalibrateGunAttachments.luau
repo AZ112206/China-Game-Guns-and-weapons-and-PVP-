@@ -1,6 +1,10 @@
 --!strict
+-- Studio Edit-Mode Command-Bar tool module (stop the playtest first, Studio must be in Edit mode).
+--   require(game.ReplicatedStorage.Shared.Tools.CalibrateGunAttachments).Run()
 -- Studio Command Bar only: manually inspect and position both attachments first.
 -- This records their existing mesh-local frames; it never creates or moves them.
+
+local function Run(): ()
 local RunService = game:GetService("RunService")
 local Selection = game:GetService("Selection")
 
@@ -178,3 +182,6 @@ for _, instance in selected do
 end
 print(string.format("[GunCalibration] Recorded %d gun(s); %d failed selection(s); %d duplicate selection(s) skipped. Save the Studio place.",
 	calibrated, failed, duplicates))
+end
+
+return { Run = Run }

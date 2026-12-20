@@ -4,7 +4,7 @@ local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local GunSetup = require(ReplicatedStorage.Shared.WeaponConfigs.GunSetup)
+local GunSetup = require(ReplicatedStorage.Shared.Guns.GunSetup)
 
 local BIND_NAME = "QingViewModel"
 local FIRST_PERSON_DISTANCE = 1

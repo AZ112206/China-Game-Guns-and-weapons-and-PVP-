@@ -1,6 +1,10 @@
 --!strict
--- Paste into the Studio Command Bar with a Play session running and Server selected.
+-- Studio Play (Server) Command-Bar verification module (start the playtest first, Server selected).
+-- Do not paste - require and run it:
+--   Server file:   server Command Bar, Play (Server): require(game.ReplicatedStorage.Shared.Tools.VerifyWeaponFX).Run()
 -- Real masters and gun templates are read only. Test clones are never parented.
+
+local function Run(): ()
 local RunService = game:GetService("RunService")
 assert(RunService:IsStudio() and RunService:IsRunning() and RunService:IsServer(),
 	"[WeaponFX Verify] Run in the Studio Play server command bar, not Edit or Client.")
@@ -8,9 +12,11 @@ assert(RunService:IsStudio() and RunService:IsRunning() and RunService:IsServer(
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerStorage = game:GetService("ServerStorage")
 local shared = ReplicatedStorage:FindFirstChild("Shared")
-local configs = shared and shared:FindFirstChild("WeaponConfigs")
-assert(configs, "[WeaponFX Verify] ReplicatedStorage.Shared.WeaponConfigs is missing; start the game first.")
-local ammoModule = configs:FindFirstChild("AmmoTemplates")
+local configs = shared and shared:FindFirstChild("Guns")
+local ammoRoot = shared and shared:FindFirstChild("Ammunition")
+assert(configs, "[WeaponFX Verify] ReplicatedStorage.Shared.Guns is missing; start the game first.")
+assert(ammoRoot, "[WeaponFX Verify] ReplicatedStorage.Shared.Ammunition is missing; start the game first.")
+local ammoModule = ammoRoot:FindFirstChild("AmmoTemplates")
 local gunModule = configs:FindFirstChild("GunSetup")
 local registryModule = configs:FindFirstChild("WeaponRegistry")
 assert(ammoModule and gunModule and registryModule, "[WeaponFX Verify] Required weapon modules are missing.")
@@ -113,16 +119,17 @@ check("ammo specification and class colors", function()
 	end
 end)
 
-local root = configs:FindFirstChild("Ammunition")
+local root = ammoRoot
 check("ammo root readiness", function()
-	root = uniqueChild(configs, "Ammunition")
+	assert(ammoRoot, "Ammunition unavailable")
+	root = ammoRoot
 	assert(root:IsA("Folder"), "Ammunition must be a Folder")
 	assert(root:GetAttribute(AmmoTemplates.ReadyAttribute) == true, "ammo root is not ready")
 end)
 
 for _, item in expected do
 	check(item.Name, function()
-		local ammoRoot = uniqueChild(configs, "Ammunition")
+		assert(ammoRoot, "Ammunition unavailable")
 		local folder = uniqueChild(ammoRoot, item.Folder)
 		assert(folder:IsA("Folder"), item.Folder .. " must be a Folder")
 		local master = uniqueChild(folder, item.Name)
@@ -233,3 +240,6 @@ print(string.format("[WeaponFX Verify] SUMMARY: %d passed, %d failed, %d warning
 if unverifiedCount > 0 then
 	warn("[WeaponFX Verify] Unverified gun markers still need manual inspection and calibration; clone test does not verify physical alignment.")
 end
+end
+
+return { Run = Run }

@@ -1,8 +1,11 @@
 --!strict
--- Paste this entire script into the Studio command bar. It inventories gun
--- instances and restores or realigns markers only from verified mesh-local
+-- Studio Command-Bar tool module (Edit mode for marker placement; also audits live guns during a Play test).
+--   require(game.ReplicatedStorage.Shared.Tools.AddGunAttachments).Run()
+-- It inventories gun instances and restores or realigns markers only from verified mesh-local
 -- calibration. It never guesses positions or edits ammunition.
 -- See GunSetup for the calibration attributes and attestation contract.
+
+local function Run(): ()
 local Workspace = game:GetService("Workspace")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerStorage = game:GetService("ServerStorage")
@@ -11,8 +14,8 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local Players = game:GetService("Players")
 
 local shared = ReplicatedStorage:FindFirstChild("Shared")
-local configs = shared and shared:FindFirstChild("WeaponConfigs")
-assert(configs, "[GunAttachments] ReplicatedStorage.Shared.WeaponConfigs is missing")
+local configs = shared and shared:FindFirstChild("Guns")
+assert(configs, "[GunAttachments] ReplicatedStorage.Shared.Guns is missing")
 local setupModule = configs:FindFirstChild("GunSetup")
 local registryModule = configs:FindFirstChild("WeaponRegistry")
 assert(setupModule and setupModule:IsA("ModuleScript"), "[GunAttachments] GunSetup ModuleScript is missing")
@@ -31,10 +34,10 @@ local function addRoot(root: Instance?, label: string, pickup: boolean)
 end
 
 addRoot(Workspace:FindFirstChild("GunPickups"), "Workspace.GunPickups", true)
-addRoot(configs, "ReplicatedStorage.Shared.WeaponConfigs", false)
-local alternate = ReplicatedStorage:FindFirstChild("WeaponConfigs")
+addRoot(configs, "ReplicatedStorage.Shared.Guns", false)
+local alternate = ReplicatedStorage:FindFirstChild("Guns")
 if alternate and alternate ~= configs then
-	addRoot(alternate, "ReplicatedStorage.WeaponConfigs", false)
+	addRoot(alternate, "ReplicatedStorage.Guns", false)
 end
 addRoot(StarterPack, "StarterPack", false)
 local livePickups = Workspace:FindFirstChild("GunPickupsLive")
@@ -141,3 +144,6 @@ print(string.format(
 	"[GunAttachments] Audited %d gun instances; %d explicitly calibrated; %d registered guns absent. Physical alignment still requires Studio inspection.",
 	count, verifiedCount, missing
 ))
+end
+
+return { Run = Run }

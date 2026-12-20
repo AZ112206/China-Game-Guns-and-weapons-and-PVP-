@@ -6,7 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
-local Style = require(ReplicatedStorage.Shared.WeaponConfigs["Gun UI"].GunUIStyle)
+local Style = require(ReplicatedStorage.Shared.UI.GunUIStyle)
 
 local PickupPrompt = {}
 

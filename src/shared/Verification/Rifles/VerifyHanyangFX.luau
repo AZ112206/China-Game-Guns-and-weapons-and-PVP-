@@ -1,7 +1,10 @@
 --!strict
--- Paste into the Studio Command Bar during Play with Server selected.
+-- Studio Command-Bar verification module. Do not paste - require and run it:
+--   Server file:   server Command Bar, Play (Server): require(game.ReplicatedStorage.Shared.Verification.Rifles.VerifyHanyangFX).Run()
 -- Read-only inspection of the Hanyang 88 Bolt-Action Rifle and its rifile ammo masters.
 -- Disposable clones are never parented; no calibration or FX are performed.
+
+local function Run(): ()
 local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerStorage = game:GetService("ServerStorage")
@@ -144,6 +147,7 @@ if not (RunService:IsStudio() and RunService:IsRunning() and RunService:IsServer
 end
 
 local configs: Instance? = nil
+local ammoRoot: Instance? = nil
 local registry: any = nil
 local ammoTemplates: any = nil
 local gunSetup: any = nil
@@ -151,11 +155,12 @@ local gun: Instance? = nil
 
 check("weapon configuration root", function()
 	local shared = uniqueChild(ReplicatedStorage, "Shared")
-	configs = uniqueChild(shared, "WeaponConfigs")
+	configs = uniqueChild(shared, "Guns")
+	ammoRoot = uniqueChild(shared, "Ammunition")
 end)
 
 check("Hanyang 88 Bolt-Action Rifle registered gameplay config: Rifle and Smokeless", function()
-	assert(configs, "WeaponConfigs unavailable")
+	assert(configs, "Guns unavailable")
 	local rifles = uniqueChild(configs, "Rifles")
 	local folder = uniqueChild(rifles, GUN_NAME)
 	local gameplay = moduleAt(folder, "GameplayConfig")
@@ -188,7 +193,7 @@ end)
 
 local muzzleStatus, ejectStatus: string? = nil, nil
 check("read-only attachment status lookup", function()
-	assert(configs and gun, "WeaponConfigs or gun template unavailable")
+	assert(configs and gun, "Guns or gun template unavailable")
 	gunSetup = moduleAt(configs, "GunSetup")
 	muzzleStatus, ejectStatus = gunSetup.GetAttachmentStatus(gun)
 	assert(type(muzzleStatus) == "string" and type(ejectStatus) == "string", "invalid attachment status response")
@@ -206,8 +211,9 @@ for _, marker in {
 end
 
 check("ammo specification module", function()
-	assert(configs, "WeaponConfigs unavailable")
-	ammoTemplates = moduleAt(configs, "AmmoTemplates")
+	assert(configs, "Guns unavailable")
+	assert(ammoRoot, "Ammunition unavailable")
+	ammoTemplates = moduleAt(ammoRoot, "AmmoTemplates")
 end)
 
 -- The Rifile Live Round shares the verified pistol round mesh; its texture is
@@ -230,8 +236,8 @@ for _, item in {
 		assert(matches == 1, "missing or duplicate Rifle " .. item.Kind .. " spec")
 	end)
 	check(item.Name .. " master identity and readiness", function()
-		assert(configs and ammoTemplates, "WeaponConfigs or AmmoTemplates unavailable")
-		local root = uniqueChild(configs, "Ammunition")
+		assert(ammoRoot and ammoTemplates, "Ammunition or AmmoTemplates unavailable")
+		local root = ammoRoot
 		assert(root:IsA("Folder"), "Ammunition must be a Folder")
 		local folder = uniqueChild(root, item.Folder)
 		assert(folder:IsA("Folder"), item.Folder .. " must be a Folder")
@@ -270,3 +276,6 @@ for _, name in blockerNames do
 	warn(PREFIX .. "SUMMARY BLOCKER: " .. name)
 end
 print(PREFIX .. "Property and attestation checks only: no visuals, bore fit, physical marker alignment, or fired FX were tested.")
+end
+
+return { Run = Run }

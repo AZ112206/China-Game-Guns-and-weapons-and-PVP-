@@ -6,14 +6,17 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Debris = game:GetService("Debris")
 
-local weaponConfigs = ReplicatedStorage.Shared.WeaponConfigs
-local AmmoTemplates = require(weaponConfigs.AmmoTemplates)
+local shared = ReplicatedStorage.Shared
+local AmmoTemplates = require(shared.Ammunition.AmmoTemplates)
 local CasingMotion = require(script.Parent.CasingMotion)
 
 local FLIGHT_SPEED = 300 -- studs/second
 local FLIGHT_CLEANUP_GRACE = 0.25
 local END_HOLD = 0.03
 local CASING_LIFETIME = 4
+-- After a surface impact the live round falls, tumbles and rolls like the
+-- casing; this lifetime covers the drop and the visible roll before cleanup.
+local ROUND_ROLL_LIFETIME = 5
 local CASING_SPIN = Vector3.new(0.5, 0.5, 0.5) -- radians/second in eject-frame space
 local TEMPLATE_WAIT_SECONDS = 2
 -- Enable the new visuals only after each gun's muzzle and ejection point
@@ -27,6 +30,11 @@ local CALIBRATED_GUNS: { [string]: string } = {
 	["Schofield Frontier Revolver"] = "Pistol",
 	["Mauser C96 Box Cannon Pistol"] = "Pistol",
 	["Hanyang 88 Bolt-Action Rifle"] = "Rifle",
+	["Winchester 1873 Lever-Action Carbine Rifle"] = "Rifle",
+	["Qing Jingal Sharpshooter Rifile"] = "Rifle",
+	["Imperial Cavalry Carbine Rifile"] = "Rifle",
+	["Double-Barrel Coach Gun Shotgun"] = "Shotgun",
+	["Qing Niǎoqiāng (Bird Gun) Shotgun"] = "Shotgun",
 }
 
 local fxContainer: Folder? = nil
@@ -90,7 +98,7 @@ local function cloneTemplate(gunName: string, ammoClass: string, kind: string, a
 	local template: Model? = nil
 	local reason = "missing or ambiguous master"
 	repeat
-		local root = uniqueChild(weaponConfigs, "Ammunition")
+		local root = uniqueChild(shared, "Ammunition")
 		local folder = if root and root:IsA("Folder") then uniqueChild(root, spec.Folder) else nil
 		local candidate = if folder and folder:IsA("Folder") then uniqueChild(folder, spec.Name) else nil
 		if candidate and candidate:IsA("Model") then
@@ -192,6 +200,10 @@ local function drawRound(gunName: string, ammoClass: string, muzzle: CFrame, goa
 	local direction = offset / distance
 	local duration = distance / FLIGHT_SPEED
 	local elapsed = 0
+	-- At the impact the round hands off to the casing's audited bounce and
+	-- roll motion with a share of its flight speed; the failsafe below must
+	-- not destroy the model after that hand-off.
+	local handedOff = false
 	local heartbeat: RBXScriptConnection? = nil
 	heartbeat = RunService.Heartbeat:Connect(function(dt: number)
 		if not model.Parent then
@@ -205,13 +217,23 @@ local function drawRound(gunName: string, ammoClass: string, muzzle: CFrame, goa
 		model:PivotTo(CFrame.lookAt(position, position + direction) * rotation)
 		if elapsed >= duration then
 			if heartbeat then heartbeat:Disconnect() end
-			Debris:AddItem(model, END_HOLD)
+			handedOff = true
+			-- The goal sits exactly on the hit surface; pull the round's whole
+			-- box back onto the shooter side for the hand-off, otherwise the
+			-- first contact sweep can miss the face its origin lies on.
+			local _, roundSize = model:GetBoundingBox()
+			local pullback = math.max(roundSize.X, roundSize.Y, roundSize.Z) * 0.5 + 0.05
+			-- The impact frame keeps the round's nose down the shot line;
+			-- CasingMotion bounces the remainder off the surface and takes over.
+			CasingMotion.Start(model, CFrame.lookAt(goal - direction * pullback, goal + direction) * rotation,
+				ROUND_ROLL_LIFETIME, direction * (FLIGHT_SPEED * 0.15))
 		end
 	end)
-	-- Failsafe also disconnects if the visual is destroyed or frames stop.
+	-- Failsafe also disconnects if the visual is destroyed or frames stop; it
+	-- must leave the model alone once the post-impact roll owns its cleanup.
 	task.delay(duration + FLIGHT_CLEANUP_GRACE, function()
 		if heartbeat then heartbeat:Disconnect() end
-		if model.Parent then model:Destroy() end
+		if not handedOff and model.Parent then model:Destroy() end
 	end)
 end
 

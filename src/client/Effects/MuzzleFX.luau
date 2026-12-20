@@ -8,7 +8,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
-local GunUIBuilder = require(ReplicatedStorage.Shared.WeaponConfigs["Gun UI"].GunUIBuilder)
+local GunUIBuilder = require(ReplicatedStorage.Shared.UI.GunUIBuilder)
 local AmmoFX = require(script.Parent.AmmoFX)
 
 local TEXTURE_FIRE = "rbxasset://textures/particles/fire_main.dds"

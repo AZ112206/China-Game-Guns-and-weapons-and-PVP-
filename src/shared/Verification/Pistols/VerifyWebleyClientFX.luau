@@ -1,9 +1,12 @@
 --!strict
--- Paste into the Studio Play CLIENT Command Bar with the Webley Mk IV Revolver equipped.
+-- Studio Command-Bar verification module. Do not paste - require and run it:
+--   Client file:   client Command Bar, Play (Client), with the gun equipped: require(game.ReplicatedStorage.Shared.Verification.Pistols.VerifyWebleyClientFX).Run()
 -- Run alone and do not fire or generate other gun effects during this test.
 -- This synthesizes MuzzleFX.GunFX; it does NOT shoot or exercise real input,
 -- server validation, raycasting, or the RemoteEvent. A separate real-input test
 -- and visual inspection remain required.
+
+local function Run(): ()
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -174,11 +177,13 @@ local function run()
 	assert(gunMesh.MeshId ~= "", "equipped gun has no MeshId")
 	local muzzle = marker(gunMesh, "MuzzleAttachment")
 	local eject = marker(gunMesh, "EjectAttachment")
-	local configs = uniqueChild(uniqueChild(ReplicatedStorage, "Shared"), "WeaponConfigs")
+	local sharedRoot = uniqueChild(ReplicatedStorage, "Shared")
+	local configs = uniqueChild(sharedRoot, "Guns")
 	local gunSetup = moduleAt(configs, "GunSetup")
-	local templates = moduleAt(configs, "AmmoTemplates")
-	local root = uniqueChild(configs, "Ammunition")
+	local root = uniqueChild(sharedRoot, "Ammunition")
+	assert(root, "Ammunition unavailable")
 	assert(root:IsA("Folder"), "Ammunition must be a Folder")
+	local templates = moduleAt(root, "AmmoTemplates")
 	local roundMaster = ammoMaster(root, templates, "LiveRound", "Live Round", "Pistol Live Round", "rbxassetid://134090834460877")
 	local casingMaster = ammoMaster(root, templates, "SpentCasing", "Spent Casing", "Pistol Spent Casing", "rbxassetid://128942098896273")
 	local sourceRound, sourceCasing = meshIn(roundMaster), meshIn(casingMaster)
@@ -326,3 +331,6 @@ print(string.format(PREFIX .. "SUMMARY: %d passed, %d blocker(s).", passed, bloc
 for _, name in blockerNames do warn(PREFIX .. "SUMMARY BLOCKER: " .. name) end
 print(PREFIX .. "Synthetic client integration only: no real input, server/remote path, visual appearance, barrel fit, marker alignment or ground contact was verified.")
 print(PREFIX .. "A separate real-input playtest and visual calibration are still required; concurrent gun effects invalidate these counts.")
+end
+
+return { Run = Run }

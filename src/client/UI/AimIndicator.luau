@@ -9,8 +9,8 @@ local RunService = game:GetService("RunService")
 local GuiService = game:GetService("GuiService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local GunUIBuilder = require(ReplicatedStorage.Shared.WeaponConfigs["Gun UI"].GunUIBuilder)
-local GunSetup = require(ReplicatedStorage.Shared.WeaponConfigs.GunSetup)
+local GunUIBuilder = require(ReplicatedStorage.Shared.UI.GunUIBuilder)
+local GunSetup = require(ReplicatedStorage.Shared.Guns.GunSetup)
 
 local BIND_NAME = "QingAimIndicator"
 local FIRST_PERSON_DISTANCE = 1

@@ -27,7 +27,7 @@ for _, spec in specs do
 end
 table.freeze(specs)
 
-local ROOT_PATH = "ReplicatedStorage.Shared.WeaponConfigs.Ammunition"
+local ROOT_PATH = "ReplicatedStorage.Shared.Ammunition"
 local READY_ATTRIBUTE = "AmmoTemplatesReady"
 local MODEL_READY_ATTRIBUTE = "AmmoTemplateReady"
 local TOLERANCE = 0.00001 -- studs, for floating-point and engine sizing differences
@@ -232,8 +232,7 @@ function AmmoTemplates.Initialize(): boolean
 	end
 
 	local shared = findUnique(ReplicatedStorage, "Shared", "ReplicatedStorage.Shared")
-	local configs = shared and findUnique(shared, "WeaponConfigs", "ReplicatedStorage.Shared.WeaponConfigs")
-	local root = configs and findUnique(configs, "Ammunition", ROOT_PATH)
+	local root = shared and findUnique(shared, "Ammunition", ROOT_PATH)
 	if not root then
 		warn("[AmmoTemplates] Cannot set " .. READY_ATTRIBUTE .. ": " .. ROOT_PATH .. " is unavailable or ambiguous")
 		return false

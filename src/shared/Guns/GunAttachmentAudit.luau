@@ -53,10 +53,10 @@ local function scope(instance: Instance): (boolean, boolean)
 		if parent == Workspace and (current.Name == "GunPickups" or current.Name == "GunPickupsLive") then
 			return true, true
 		end
-		if parent == ReplicatedStorage and current.Name == "WeaponConfigs" then
+		if parent == ReplicatedStorage and current.Name == "Guns" then
 			return true, false
 		end
-		if current.Name == "WeaponConfigs" and parent and parent.Name == "Shared" and parent.Parent == ReplicatedStorage then
+		if current.Name == "Guns" and parent and parent.Name == "Shared" and parent.Parent == ReplicatedStorage then
 			return true, false
 		end
 		if current == StarterPack or current == ServerStorage then
@@ -168,8 +168,8 @@ function GunAttachmentAudit.Start()
 		warn("[GunAttachmentAudit] Audit root absent: Workspace.GunPickups")
 	end
 	local shared = ReplicatedStorage:FindFirstChild("Shared")
-	if not (shared and shared:FindFirstChild("WeaponConfigs")) then
-		warn("[GunAttachmentAudit] Audit root absent: ReplicatedStorage.Shared.WeaponConfigs")
+	if not (shared and shared:FindFirstChild("Guns")) then
+		warn("[GunAttachmentAudit] Audit root absent: ReplicatedStorage.Shared.Guns")
 	end
 
 	local found: { [string]: boolean } = {}
