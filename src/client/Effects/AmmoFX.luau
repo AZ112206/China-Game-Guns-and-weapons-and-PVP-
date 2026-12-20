@@ -26,6 +26,7 @@ local CALIBRATED_GUNS: { [string]: string } = {
 	["Webley Mk IV Revolver"] = "Pistol",
 	["Schofield Frontier Revolver"] = "Pistol",
 	["Mauser C96 Box Cannon Pistol"] = "Pistol",
+	["Hanyang 88 Bolt-Action Rifle"] = "Rifle",
 }
 
 local fxContainer: Folder? = nil
