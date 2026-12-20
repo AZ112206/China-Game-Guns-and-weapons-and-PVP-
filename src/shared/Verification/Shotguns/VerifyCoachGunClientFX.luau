@@ -292,8 +292,8 @@ local function run()
 		local r, c = meshIn(rounds[1]).Size, meshIn(casings[1]).Size
 		-- The shotgun masters' long axis has not been visually verified, so the
 		-- dimension check stays axis-agnostic and pins each clone to its master.
-		assert(near(math.max(r.X, r.Y, r.Z), 0.26), "live round clone's longest extent differs from the calibrated shotgun master")
-		assert(near(math.max(c.X, c.Y, c.Z), 0.22), "casing clone's longest extent differs from the calibrated shotgun master")
+		assert(near(math.max(r.X, r.Y, r.Z), 0.17), "live round clone's longest extent differs from the calibrated shotgun master")
+		assert(near(math.max(c.X, c.Y, c.Z), 0.14), "casing clone's longest extent differs from the calibrated shotgun master")
 		assert(r == sourceRound.Size, "live round clone dimensions differ from the shotgun master")
 		assert(c == sourceCasing.Size, "casing clone dimensions differ from the shotgun master")
 	end)

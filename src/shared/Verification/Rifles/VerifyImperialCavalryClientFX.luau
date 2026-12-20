@@ -284,14 +284,16 @@ local function run()
 			assert(stripe:IsA("CylinderHandleAdornment") and not stripe.Visible, "shot clone stripe is visible")
 		end
 	end)
-	check("clone dimensions: Y-long round and unchanged Y-long casing", function()
+	check("clone dimensions: Y-long round and casing match the calibrated masters", function()
 		assert(#rounds == 1 and #casings == 1 and rounds[1]:IsA("Model") and casings[1]:IsA("Model"), "unique ammo models unavailable")
 		local r, c = meshIn(rounds[1]).Size, meshIn(casings[1]).Size
 		assert(r.Y > r.X and r.Y > r.Z, "live round is not Y-long")
 		assert(c.Y > c.X and c.Y > c.Z, "cloned casing is not Y-long")
-		-- Rifile masters are Y-long already; calibrated clones keep the master
+		assert(near(c.Y, 0.15), "casing clone's long extent differs from the calibrated Rifile master")
+		-- Rifile masters are Y-long already; calibrated clones keep their master
 		-- dimensions instead of applying the pistol's X-long swap.
-		assert(near(c.Y, 0.26) and near(c.X, 0.05) and near(c.Z, 0.05), "casing clone dimensions differ from the calibrated master")
+		assert(c == sourceCasing.Size, "casing clone dimensions differ from the calibrated master")
+		assert(r == sourceRound.Size, "live round clone dimensions differ from the calibrated master")
 	end)
 	check("casing remains anchored with finite world position after motion", function()
 		assert(#casings == 1 and casings[1]:IsA("Model") and casings[1]:IsDescendantOf(workspace), "unique casing unavailable")

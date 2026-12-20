@@ -28,10 +28,10 @@ local WeaponRegistry = require(registryModule)
 local expected = {
 	{ Class = "Pistol", Kind = "LiveRound", Folder = "Live Round", Name = "Pistol Live Round", Longest = 0.16 },
 	{ Class = "Pistol", Kind = "SpentCasing", Folder = "Spent Casing", Name = "Pistol Spent Casing", Longest = 0.14 },
-	{ Class = "Rifle", Kind = "LiveRound", Folder = "Live Round", Name = "Rifile Live Round", Longest = 0.30 },
-	{ Class = "Rifle", Kind = "SpentCasing", Folder = "Spent Casing", Name = "Rifile Spent Casing", Longest = 0.26 },
-	{ Class = "Shotgun", Kind = "LiveRound", Folder = "Live Round", Name = "Shotgun Live Round", Longest = 0.26 },
-	{ Class = "Shotgun", Kind = "SpentCasing", Folder = "Spent Casing", Name = "Shotgun Spent Casing", Longest = 0.22 },
+	{ Class = "Rifle", Kind = "LiveRound", Folder = "Live Round", Name = "Rifile Live Round", Longest = 0.18 },
+	{ Class = "Rifle", Kind = "SpentCasing", Folder = "Spent Casing", Name = "Rifile Spent Casing", Longest = 0.15 },
+	{ Class = "Shotgun", Kind = "LiveRound", Folder = "Live Round", Name = "Shotgun Live Round", Longest = 0.17 },
+	{ Class = "Shotgun", Kind = "SpentCasing", Folder = "Spent Casing", Name = "Shotgun Spent Casing", Longest = 0.14 },
 }
 local colors = {
 	Pistol = Color3.fromRGB(235, 55, 55),

@@ -15,12 +15,16 @@ export type TemplateSpec = {
 }
 
 local specs: { TemplateSpec } = {
+	-- Long-gun ammo is bore-fit like the pistol class: the pistol masters were
+	-- sized to leave its muzzle with the round centered in the bore, and the
+	-- rifle/shotgun "longest" values follow that same judgment (0.30/0.26 and
+	-- 0.26/0.22 were barrel-oversized by eye).
 	{ Class = "Pistol", Kind = "LiveRound", Folder = "Live Round", Name = "Pistol Live Round", TargetLongest = 0.16 },
 	{ Class = "Pistol", Kind = "SpentCasing", Folder = "Spent Casing", Name = "Pistol Spent Casing", TargetLongest = 0.14 },
-	{ Class = "Rifle", Kind = "LiveRound", Folder = "Live Round", Name = "Rifile Live Round", TargetLongest = 0.30 },
-	{ Class = "Rifle", Kind = "SpentCasing", Folder = "Spent Casing", Name = "Rifile Spent Casing", TargetLongest = 0.26 },
-	{ Class = "Shotgun", Kind = "LiveRound", Folder = "Live Round", Name = "Shotgun Live Round", TargetLongest = 0.26 },
-	{ Class = "Shotgun", Kind = "SpentCasing", Folder = "Spent Casing", Name = "Shotgun Spent Casing", TargetLongest = 0.22 },
+	{ Class = "Rifle", Kind = "LiveRound", Folder = "Live Round", Name = "Rifile Live Round", TargetLongest = 0.18 },
+	{ Class = "Rifle", Kind = "SpentCasing", Folder = "Spent Casing", Name = "Rifile Spent Casing", TargetLongest = 0.15 },
+	{ Class = "Shotgun", Kind = "LiveRound", Folder = "Live Round", Name = "Shotgun Live Round", TargetLongest = 0.17 },
+	{ Class = "Shotgun", Kind = "SpentCasing", Folder = "Spent Casing", Name = "Shotgun Spent Casing", TargetLongest = 0.14 },
 }
 for _, spec in specs do
 	table.freeze(spec)
