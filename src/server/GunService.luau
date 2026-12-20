@@ -7,6 +7,8 @@ local Workspace = game:GetService("Workspace")
 
 local GunSetup = require(ReplicatedStorage.Shared.WeaponConfigs.GunSetup)
 local WeaponRegistry = require(ReplicatedStorage.Shared.WeaponConfigs.WeaponRegistry)
+local AmmoTemplates = require(ReplicatedStorage.Shared.WeaponConfigs.AmmoTemplates)
+local GunAttachmentAudit = require(ReplicatedStorage.Shared.WeaponConfigs.GunAttachmentAudit)
 
 local PICKUP_DISTANCE = 8
 local PICKUP_HOLD_SECONDS = 0.8
@@ -73,7 +75,6 @@ end
 -- Impact surface class for the FX payload, from the material the ray landed on.
 local function materialHitType(material: Enum.Material): string?
 	if material == Enum.Material.Ground
-		or material == Enum.Material.Stone
 		or material == Enum.Material.Slate
 		or material == Enum.Material.Grass
 		or material == Enum.Material.Sand
@@ -83,13 +84,10 @@ local function materialHitType(material: Enum.Material): string?
 		or material == Enum.Material.Pebble
 		or material == Enum.Material.Basalt
 		or material == Enum.Material.Limestone
-		or material == Enum.Material.Pavement
-		or material == Enum.Material.Mountain then
+		or material == Enum.Material.Pavement then
 		return "Dust"
 	elseif material == Enum.Material.Wood
-		or material == Enum.Material.WoodPlanks
-		or material == Enum.Material.Bamboo
-		or material == Enum.Material.Cattail then
+		or material == Enum.Material.WoodPlanks then
 		return "Wood"
 	elseif material == Enum.Material.Metal
 		or material == Enum.Material.CorrodedMetal
@@ -104,7 +102,7 @@ end
 -- and isAiming tells the server which spread cone to apply. The server
 -- re-checks everything, applies per-pellet damage itself, and broadcasts one
 -- FX payload to every client through the GunFX remote.
-local function onFireGun(player: Player, aimPoint: Vector3, isAiming: boolean?)
+local function onFireGun(player: Player, aimPoint: Vector3, isAiming: boolean?, requestedTool: Tool?, shotId: number?)
 	if typeof(aimPoint) ~= "Vector3" then
 		return
 	end
@@ -117,8 +115,12 @@ local function onFireGun(player: Player, aimPoint: Vector3, isAiming: boolean?)
 	if not (humanoid and humanoid.Health > 0 and tool and tool:GetAttribute("IsGun")) then
 		return
 	end
+	if requestedTool ~= tool or typeof(shotId) ~= "number" or shotId % 1 ~= 0 or shotId < 1 then
+		return
+	end
 	local config = findConfig(tool.Name)
 	if not config then
+		warn("[GunService] Gun " .. tool.Name .. ": missing weapon config")
 		return
 	end
 
@@ -129,26 +131,19 @@ local function onFireGun(player: Player, aimPoint: Vector3, isAiming: boolean?)
 	if now - (lastShot[player] or 0) < cooldown * 0.8 then
 		return
 	end
-	lastShot[player] = now
-
 	local mesh = tool:FindFirstChild("geometry_0")
 	if not (mesh and mesh:IsA("MeshPart")) then
+		warn("[GunService] Gun " .. tool.Name .. ": missing geometry_0 MeshPart")
 		return
 	end
-	local spec = GunSetup.GetSpec(tool.Name)
 
-	-- The attachments set by scripts/add_gun_attachments.luau are the marker
-	-- source; spec math stays as the fallback so a missing marker can never
-	-- break the shot, it only loses the projectile/casing visuals.
-	local muzzleCFrame: CFrame
+	-- Never invent a firing origin when the muzzle marker is missing.
 	local meshMuzzle = mesh:FindFirstChild("MuzzleAttachment")
-	if meshMuzzle and meshMuzzle:IsA("Attachment") then
-		muzzleCFrame = meshMuzzle.WorldCFrame
-	else
-		print("[GunService] MuzzleAttachment not found on " .. mesh:GetFullName()
-			.. " (falling back to GunSetup spec math)")
-		muzzleCFrame = mesh.CFrame * GunSetup.MuzzleCFrame(spec, mesh.Size)
+	if not (meshMuzzle and meshMuzzle:IsA("Attachment")) then
+		warn("[GunService] Gun " .. tool.Name .. ": missing MuzzleAttachment on " .. mesh:GetFullName())
+		return
 	end
+	local muzzleCFrame = meshMuzzle.WorldCFrame
 	local muzzle = muzzleCFrame.Position
 
 	local ejectCFrame: CFrame? = nil
@@ -156,14 +151,14 @@ local function onFireGun(player: Player, aimPoint: Vector3, isAiming: boolean?)
 	if meshEject and meshEject:IsA("Attachment") then
 		ejectCFrame = meshEject.WorldCFrame
 	else
-		print("[GunService] EjectAttachment not found on " .. mesh:GetFullName()
-			.. " (skipping spent-casing FX for this shot)")
+		warn("[GunService] Gun " .. tool.Name .. ": missing EjectAttachment on " .. mesh:GetFullName())
 	end
 
 	local direction = aimPoint - muzzle
 	if direction.Magnitude < 0.5 then
 		return
 	end
+	lastShot[player] = now
 
 	local pellets = math.max(1, config.Pellets or 1)
 	local bodyBase = config.BodyDamage or 20
@@ -182,8 +177,9 @@ local function onFireGun(player: Player, aimPoint: Vector3, isAiming: boolean?)
 	local firstHitPos: Vector3? = nil
 	local firstVictimModel: Model? = nil
 	local firstHitType: string? = nil
+	local tracerEnd: Vector3? = nil
 
-	for _ = 1, pellets do
+	for pellet = 1, pellets do
 		-- Cone jitter: two small sqrt-ish rotations off the true aim direction.
 		local deviation = maxAngle * (math.random() ^ 0.7)
 		local pitch = if math.random() < 0.5 then deviation else -deviation
@@ -193,6 +189,9 @@ local function onFireGun(player: Player, aimPoint: Vector3, isAiming: boolean?)
 			:VectorToWorldSpace(-Vector3.zAxis)
 
 		local hit = Workspace:Raycast(muzzle, dir * range, params)
+		if pellet == 1 then
+			tracerEnd = if hit then hit.Position else muzzle + dir * range
+		end
 		if hit then
 			local victimModel = hit.Instance:FindFirstAncestorOfClass("Model")
 			local isHead = hit.Instance.Name == "Head"
@@ -206,16 +205,20 @@ local function onFireGun(player: Player, aimPoint: Vector3, isAiming: boolean?)
 			end
 			if firstHitPos == nil then
 				firstHitPos = hit.Position
-				firstHitType = if victim and victim.Health > 0 then "Character" else materialHitType(hit.Instance.Material)
+				firstHitType = if victim and victim.Health > 0 then "Character" else materialHitType(hit.Material)
 			end
 		end
 	end
 
 	local payload: { [string]: any } = {
+		GunName = tool.Name,
+		ShooterUserId = player.UserId,
+		ShotId = shotId,
 		MuzzlePos = muzzle,
 		MuzzleCFrame = muzzleCFrame,
 		EjectCFrame = ejectCFrame,
-		TracerEnd = if firstHitPos then firstHitPos else muzzle + direction.Unit * range,
+		TracerEnd = tracerEnd,
+		ImpactPos = firstHitPos,
 		HitType = firstHitType,
 		PowderType = config.PowderType or "Smokeless",
 	}
@@ -223,7 +226,7 @@ local function onFireGun(player: Player, aimPoint: Vector3, isAiming: boolean?)
 	if weaponClass == "Pistol" or weaponClass == "Rifle" or weaponClass == "Shotgun" then
 		payload.AmmoClass = weaponClass
 	else
-		print("[GunService] Unknown WeaponClass "
+		warn("[GunService] Missing or invalid WeaponClass "
 			.. tostring(weaponClass)
 			.. " on tool "
 			.. tool.Name
@@ -363,6 +366,9 @@ local function dropOnDeath(player: Player, character: Model)
 end
 
 function GunService.Start()
+	-- Complete scaling before clients can fire or receive the GunFX remote.
+	AmmoTemplates.Initialize()
+	GunAttachmentAudit.Start()
 	local source = Workspace:FindFirstChild("GunPickups")
 	templates.Parent = ServerStorage
 	livePickups.Parent = Workspace

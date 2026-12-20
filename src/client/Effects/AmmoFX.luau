@@ -1,38 +1,21 @@
+
 --!strict
 
--- Ammo FX: the shot's Live Round flight visual and the Spent Casing ejection,
--- both cloned from the shared ammunition templates on every client from the
--- GunFX broadcast. Purely visual: the server's raycast still owns all damage,
--- so a lost frame never changes who gets hit.
---
--- Ammo templates live in ReplicatedStorage/WeaponConfigs/Ammunition as
--- Rojo-managed .model.json files (one single-mesh Model per round/casing/box).
+-- Client-only visuals; the server raycast remains authoritative.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Debris = game:GetService("Debris")
 
-local AMMO_ROOT = ReplicatedStorage.Shared.WeaponConfigs.Ammunition
+local weaponConfigs = ReplicatedStorage.Shared.WeaponConfigs
+local AmmoTemplates = require(weaponConfigs.AmmoTemplates)
 
--- Template name candidates per class/kind ("Rifile" is the in-tree spelling
--- for rifle; "Rifle" is accepted in case the templates get renamed).
-local TEMPLATE_CANDIDATES = {
-	LiveRound = {
-		Pistol = { "Pistol Live Round" },
-		Rifle = { "Rifile Live Round", "Rifle Live Round" },
-		Shotgun = { "Shotgun Live Round" },
-	},
-	SpentCasing = {
-		Pistol = { "Pistol Spent Casing" },
-		Rifle = { "Rifile Spent Casing", "Rifle Spent Casing" },
-		Shotgun = { "Shotgun Spent Casing" },
-	},
-}
-
-local FLIGHT_SPEED = 300 -- studs/sec along the shot line
-local FLIGHT_MAX_SECONDS = 1.5 -- matches the pasted-spec cap
+local FLIGHT_SPEED = 300 -- studs/second
+local FLIGHT_CLEANUP_GRACE = 0.25
+local END_HOLD = 0.03
 local CASING_LIFETIME = 4
+local CASING_SPIN = Vector3.new(0.5, 0.5, 0.5) -- radians/second in eject-frame space
+local TEMPLATE_WAIT_SECONDS = 2
 
--- Casualty-free short-lived physics container, recreated on demand.
 local fxContainer: Folder? = nil
 local function getContainer(): Folder
 	if fxContainer and fxContainer.Parent then
@@ -45,48 +28,103 @@ local function getContainer(): Folder
 	return container
 end
 
--- Clones the template model with its parts tuned for the visual role. Live
--- rounds are anchored markers; casings are loose props that bounce. Lookups
--- check the root folder first, then recurse, so the templates work whether
--- they sit directly in Ammunition or in their kind's subfolder.
-local function cloneTemplate(ammoClass: string, candidates: { string }, anchored: boolean): Model?
-	for _, name in candidates do
-		local template = AMMO_ROOT:FindFirstChild(name, true)
-		if template and template:IsA("Model") then
-			local clone = template:Clone()
-			clone.PrimaryPart = clone.PrimaryPart or clone:FindFirstChildWhichIsA("BasePart")
-			for _, part in clone:GetDescendants() do
-				if part:IsA("BasePart") then
-					part.Anchored = anchored
-					part.CanCollide = not anchored
-					part.CastShadow = false
-					part.CanQuery = false
-					part.CanTouch = false
-				end
-			end
-			clone.Parent = getContainer()
-			return clone
-		end
-	end
-	-- The template list is derived from the known class names, so a miss means
-	-- the Ammunition folder changed: say exactly what the caller asked for.
-	print("[AmmoFX] No template for request in "
-		.. AMMO_ROOT:GetFullName()
-		.. " (class "
-		.. ammoClass
-		.. ", looked for: "
-		.. table.concat(candidates, ", ")
-		.. ")")
-	return nil
+local function isFinite(value: number): boolean
+	return value == value and math.abs(value) < math.huge
 end
 
--- Welds every other BasePart to the model's primary part so a multi-part
--- casing stays one rigid piece when physics takes over.
-local function weldToPrimary(model: Model)
-	local primary = model.PrimaryPart :: BasePart?
-	if not primary then
-		return
+local function finiteVector(value: Vector3): boolean
+	return isFinite(value.X) and isFinite(value.Y) and isFinite(value.Z)
+end
+
+local function finiteCFrame(value: CFrame): boolean
+	for _, component in { value:GetComponents() } do
+		if not isFinite(component) then
+			return false
+		end
 	end
+	return true
+end
+
+-- Reject duplicate names rather than choosing an arbitrary replica.
+local function uniqueChild(parent: Instance, name: string): Instance?
+	local found: Instance? = nil
+	for _, child in parent:GetChildren() do
+		if child.Name == name then
+			if found then
+				return nil
+			end
+			found = child
+		end
+	end
+	return found
+end
+
+local function cloneTemplate(gunName: string, ammoClass: string, kind: string, anchored: boolean): Model?
+	local spec: AmmoTemplates.TemplateSpec? = nil
+	for _, candidate in AmmoTemplates.Specs do
+		if candidate.Class == ammoClass and candidate.Kind == kind then
+			spec = candidate
+			break
+		end
+	end
+	if not spec then
+		warn(string.format("[AmmoFX] Gun %s: missing template spec for class %s, kind %s", gunName, ammoClass, kind))
+		return nil
+	end
+
+	local path = AmmoTemplates.RootPath .. "." .. spec.Folder .. "." .. spec.Name
+	local deadline = os.clock() + TEMPLATE_WAIT_SECONDS
+	local template: Model? = nil
+	local reason = "missing or ambiguous master"
+	repeat
+		local root = uniqueChild(weaponConfigs, "Ammunition")
+		local folder = if root and root:IsA("Folder") then uniqueChild(root, spec.Folder) else nil
+		local candidate = if folder and folder:IsA("Folder") then uniqueChild(folder, spec.Name) else nil
+		if candidate and candidate:IsA("Model") then
+			local part = candidate:FindFirstChildWhichIsA("BasePart", true)
+			local stripe = part and part:FindFirstChild("AmmoClassStripe")
+			local ok, size = pcall(function() return candidate:GetExtentsSize() end)
+			if candidate:GetAttribute(AmmoTemplates.ModelReadyAttribute) ~= true then
+				reason = "master readiness attribute"
+			elseif not part then
+				reason = "master BasePart"
+			elseif not stripe or not stripe:IsA("CylinderHandleAdornment") or stripe.Adornee ~= part then
+				reason = "AmmoClassStripe or its Adornee"
+			elseif not ok or typeof(size) ~= "Vector3" or not finiteVector(size)
+				or size.X <= 0 or size.Y <= 0 or size.Z <= 0
+				or math.abs(math.max(size.X, size.Y, size.Z) - spec.TargetLongest) > AmmoTemplates.Tolerance then
+				reason = "scaled master extents"
+			else
+				template = candidate
+				break
+			end
+		end
+		if os.clock() < deadline then RunService.Heartbeat:Wait() end
+	until os.clock() >= deadline
+	if not template then
+		warn(string.format("[AmmoFX] Gun %s, class %s: missing or unready %s in %s", gunName, ammoClass, reason, path))
+		return nil
+	end
+
+	local model = template:Clone()
+	if not model then
+		warn(string.format("[AmmoFX] Gun %s, class %s: template %s cannot be cloned", gunName, ammoClass, path))
+		return nil
+	end
+	model.PrimaryPart = model.PrimaryPart or model:FindFirstChildWhichIsA("BasePart", true)
+	for _, part in model:GetDescendants() do
+		if part:IsA("BasePart") then
+			part.Anchored = anchored
+			part.CanCollide = false -- also avoids collisions with the gun; no ground bounce
+			part.CanQuery = false
+			part.CanTouch = false
+			part.CastShadow = false
+		end
+	end
+	return model
+end
+
+local function weldToPrimary(model: Model, primary: BasePart)
 	for _, part in model:GetDescendants() do
 		if part:IsA("BasePart") and part ~= primary then
 			local weld = Instance.new("WeldConstraint")
@@ -97,110 +135,128 @@ local function weldToPrimary(model: Model)
 	end
 end
 
--- One anchored Live Round that flies along the shot line and vanishes at the
--- impact point (or when its time cap hits).
-local LiveRound = {}
-
-function LiveRound.draw(origin: Vector3, direction: Vector3, travelEnd: Vector3, ammoClass: string)
-	local model = cloneTemplate(ammoClass, TEMPLATE_CANDIDATES.LiveRound[ammoClass] or {}, true)
+local function drawRound(gunName: string, ammoClass: string, muzzle: CFrame, goal: Vector3)
+	local model = cloneTemplate(gunName, ammoClass, "LiveRound", true)
 	if not model then
 		return
 	end
-	Debris:AddItem(model, FLIGHT_MAX_SECONDS)
 
-	local goal = (origin + (travelEnd - origin).Unit * math.max(0.5, (travelEnd - origin).Magnitude))
-	local remaining = (goal - origin).Magnitude
-	local step = direction.Unit * FLIGHT_SPEED
+	-- The +Y nose is an assumption, not a visual verification. A CFrame
+	-- attribute AmmoNoseRotation supplies an asset-local rotation after the
+	-- default alignment; its translation is deliberately ignored.
+	local calibration = model:GetAttribute("AmmoNoseRotation")
+	local rotation = CFrame.Angles(-math.pi / 2, 0, 0)
+	if calibration ~= nil then
+		if typeof(calibration) == "CFrame" and finiteCFrame(calibration) then
+			rotation *= calibration.Rotation
+		else
+			warn(string.format("[AmmoFX] Gun %s, class %s: invalid AmmoNoseRotation on %s", gunName, ammoClass, model.Name))
+		end
+	end
 
-	local heartbeat: RBXScriptConnection
+	local origin = muzzle.Position
+	local offset = goal - origin
+	local distance = offset.Magnitude
+	if not finiteVector(offset) or not isFinite(distance) then
+		warn(string.format("[AmmoFX] Gun %s, class %s: invalid distance from MuzzleCFrame to TracerEnd", gunName, ammoClass))
+		model:Destroy()
+		return
+	end
+	-- Spawn at the exact marker position with the round's nose on the shot line.
+	local initial = if distance > 0 then CFrame.lookAt(origin, goal) * rotation else muzzle * rotation
+	model:PivotTo(initial)
+	model.Parent = getContainer()
+	if distance == 0 then
+		Debris:AddItem(model, END_HOLD)
+		return
+	end
+
+	local direction = offset / distance
+	local duration = distance / FLIGHT_SPEED
+	local elapsed = 0
+	local heartbeat: RBXScriptConnection? = nil
 	heartbeat = RunService.Heartbeat:Connect(function(dt: number)
-		if not model.PrimaryPart then
-			heartbeat:Disconnect()
+		if not model.Parent then
+			if heartbeat then heartbeat:Disconnect() end
 			return
 		end
-		local move = step * dt
-		if (model.PrimaryPart.CFrame.Position - origin).Magnitude + move.Magnitude >= remaining then
-			-- Touch down at the exact end point, then one frame to be seen.
-			model:PivotTo(CFrame.lookAt(goal, goal + direction))
-			heartbeat:Disconnect()
-			task.delay(0.03, function()
-				if model.Parent then
-					model:Destroy()
-				end
-			end)
-			return
+		elapsed += dt
+		local position = if elapsed >= duration then goal else origin + direction * (elapsed * FLIGHT_SPEED)
+		-- lookAt points local -Z forward. Rx(-pi/2) maps asset +Y to -Z;
+		-- the opposite sign would point its assumed nose backwards.
+		model:PivotTo(CFrame.lookAt(position, position + direction) * rotation)
+		if elapsed >= duration then
+			if heartbeat then heartbeat:Disconnect() end
+			Debris:AddItem(model, END_HOLD)
 		end
-		local pos = model.PrimaryPart.CFrame.Position + move
-		model:PivotTo(CFrame.lookAt(pos, pos + direction))
+	end)
+	-- Failsafe also disconnects if the visual is destroyed or frames stop.
+	task.delay(duration + FLIGHT_CLEANUP_GRACE, function()
+		if heartbeat then heartbeat:Disconnect() end
+		if model.Parent then model:Destroy() end
 	end)
 end
 
--- One unanchored Spent Casing with a rightward ejection kick and random spin.
-local Casing = {}
-
-function Casing.eject(ejectCFrame: CFrame, ammoClass: string)
-	local model = cloneTemplate(ammoClass, TEMPLATE_CANDIDATES.SpentCasing[ammoClass] or {}, false)
+local function ejectCasing(gunName: string, ammoClass: string, eject: CFrame)
+	local model = cloneTemplate(gunName, ammoClass, "SpentCasing", false)
 	if not model then
 		return
 	end
-	weldToPrimary(model)
-	Debris:AddItem(model, CASING_LIFETIME)
-
-	-- Nudge away from the gun body before physics can snag the shell on the mesh.
-	local spawn = ejectCFrame * CFrame.new(0.15, 0.05, 0)
-	model:PivotTo(spawn)
-
-	local primary = model.PrimaryPart :: BasePart?
+	local primary = model.PrimaryPart
 	if not primary then
+		warn(string.format("[AmmoFX] Gun %s, class %s: cloned casing %s has no BasePart", gunName, ammoClass, model.Name))
+		model:Destroy()
 		return
 	end
-	primary.AssemblyLinearVelocity = ejectCFrame.RightVector * (8 + math.random() * 4)
-		+ ejectCFrame.UpVector * (4 + math.random() * 3)
-		- ejectCFrame.LookVector * (1 + math.random() * 2)
-	primary.AssemblyAngularVelocity = Vector3.new(
-		(math.random() - 0.5) * 24,
-		(math.random() - 0.5) * 24,
-		(math.random() - 0.5) * 24
-	)
+	weldToPrimary(model, primary)
+	model:PivotTo(eject)
+	model.Parent = getContainer()
+	-- For an outward-facing eject attachment: Look is outward, Up is gun up,
+	-- and Right is gun forward (not the ejection direction).
+	primary.AssemblyLinearVelocity = eject.LookVector * 8 + eject.UpVector * 4 + eject.RightVector * 2
+	primary.AssemblyAngularVelocity = eject:VectorToWorldSpace(CASING_SPIN)
+	Debris:AddItem(model, CASING_LIFETIME)
 end
 
 local AmmoFX = {}
 
--- Draw the flight + casing pair for one shot. Everything is re-validated
--- because the payload crossed a RemoteEvent.
 function AmmoFX.ShotFX(payload: {
-	MuzzleCFrame: CFrame?, -- world muzzle, oriented along the barrel direction
-	EjectCFrame: CFrame?, -- world eject port, oriented right/up/back
-	TracerEnd: Vector3, -- world impact/end point
-	AmmoClass: string?, -- "Pistol" | "Rifle" | "Shotgun"
+	GunName: string?,
+	MuzzleCFrame: CFrame?,
+	EjectCFrame: CFrame?,
+	TracerEnd: Vector3,
+	AmmoClass: string?,
 })
+	if typeof(payload) ~= "table" then
+		warn("[AmmoFX] Gun <unknown>, class <unknown>: invalid ShotFX payload")
+		return
+	end
+	local gunName = if type(payload.GunName) == "string" and payload.GunName ~= "" then payload.GunName else "<unknown>"
 	local ammoClass = payload.AmmoClass
 	if type(ammoClass) ~= "string" or (ammoClass ~= "Pistol" and ammoClass ~= "Rifle" and ammoClass ~= "Shotgun") then
+		warn(string.format("[AmmoFX] Gun %s: missing or invalid AmmoClass %s", gunName, tostring(ammoClass)))
 		return
 	end
 
+	local muzzle = payload.MuzzleCFrame
 	local tracerEnd = payload.TracerEnd
-	if typeof(tracerEnd) ~= "Vector3" then
-		return
+	local validMuzzle = typeof(muzzle) == "CFrame" and finiteCFrame(muzzle)
+	local validEnd = typeof(tracerEnd) == "Vector3" and finiteVector(tracerEnd)
+	if not validMuzzle then
+		warn(string.format("[AmmoFX] Gun %s, class %s: missing or invalid MuzzleCFrame (MuzzleAttachment)", gunName, ammoClass))
+	end
+	if not validEnd then
+		warn(string.format("[AmmoFX] Gun %s, class %s: missing or invalid TracerEnd", gunName, ammoClass))
+	end
+	if validMuzzle and validEnd then
+		task.spawn(drawRound, gunName, ammoClass, muzzle :: CFrame, tracerEnd :: Vector3)
 	end
 
-	local muzzleCFrame = payload.MuzzleCFrame
-	if typeof(muzzleCFrame) == "CFrame" then
-		local origin = (muzzleCFrame :: CFrame).Position
-		local offset = tracerEnd - origin
-		if offset.Magnitude >= 0.5 then
-			local direction = offset / offset.Magnitude
-			LiveRound.draw(origin, direction, tracerEnd, ammoClass)
-		end
+	local eject = payload.EjectCFrame
+	if typeof(eject) == "CFrame" and finiteCFrame(eject) then
+		task.spawn(ejectCasing, gunName, ammoClass, eject)
 	else
-		print("[AmmoFX] ShotFX received no valid MuzzleCFrame for " .. ammoClass .. " round")
-	end
-
-	local ejectCFrame = payload.EjectCFrame
-	if typeof(ejectCFrame) == "CFrame" then
-		Casing.eject(ejectCFrame :: CFrame, ammoClass)
-	else
-		print("[AmmoFX] ShotFX received no valid EjectCFrame for " .. ammoClass .. " casing")
+		warn(string.format("[AmmoFX] Gun %s, class %s: missing or invalid EjectCFrame (EjectAttachment)", gunName, ammoClass))
 	end
 end
 

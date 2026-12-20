@@ -35,6 +35,7 @@ local aiming = false
 local firing = false
 local shooting = false
 local lastFire = 0
+local nextShotId = 0
 local fireRemote: RemoteEvent? = nil
 local baseGrip: CFrame? = nil
 local aimMode: string? = nil -- "cursor" = RMB cursor-aim in third person
@@ -162,6 +163,27 @@ local function shoot()
 	if reloading or state.Mag <= 0 then
 		return
 	end
+	local mesh = tool:FindFirstChild("geometry_0")
+	local muzzle = mesh and mesh:FindFirstChild("MuzzleAttachment")
+	local eject = mesh and mesh:FindFirstChild("EjectAttachment")
+	if not (muzzle and muzzle:IsA("Attachment")) then
+		warn("[GunController] Gun " .. tool.Name .. ": missing MuzzleAttachment")
+		return
+	end
+	if not (eject and eject:IsA("Attachment")) then
+		warn("[GunController] Gun " .. tool.Name .. ": missing EjectAttachment")
+	end
+	if config.WeaponClass ~= "Pistol" and config.WeaponClass ~= "Rifle" and config.WeaponClass ~= "Shotgun" then
+		warn("[GunController] Gun " .. tool.Name .. ": missing or invalid WeaponClass " .. tostring(config.WeaponClass))
+	end
+	local visible, visibleMuzzle, visibleEject = ViewModel.GetShotAttachments(tool.Name)
+	if visible and not visibleMuzzle then
+		warn("[GunController] Gun " .. tool.Name .. ": missing viewmodel MuzzleAttachment")
+		return
+	end
+	if visible and not visibleEject then
+		warn("[GunController] Gun " .. tool.Name .. ": missing viewmodel EjectAttachment")
+	end
 	local now = os.clock()
 	local cooldown = 1 / math.max((config.FireRateRPM or 60) / 60, 0.1)
 	if now - lastFire < cooldown then
@@ -180,7 +202,11 @@ local function shoot()
 	end
 	local ray = camera:ViewportPointToRay(point.X, point.Y)
 
-	remote:FireServer(ray.Origin + ray.Direction * 500, aiming)
+	nextShotId += 1
+	if visible then
+		MuzzleFX.SaveShot(nextShotId, tool.Name, visibleMuzzle, visibleEject)
+	end
+	remote:FireServer(ray.Origin + ray.Direction * 500, aiming, tool, nextShotId)
 
 	state.Mag -= 1
 	GunUIBuilder.UpdateAmmo(state.Mag, state.Reserve)

@@ -6,11 +6,12 @@
       "ClassName": "MeshPart",
       "Properties": {
         "MeshId": "rbxassetid://134090834460877",
-        "Size": [0.05796914175152779, 0.18, 0.05723072588443756],
+        "Size": [0.051528126001358032, 0.16000001132488251, 0.050871755927801132],
         "Color": [0.639215707779, 0.635294139385, 0.647058844566],
         "Material": "Plastic",
         "Massless": false
-      }
+      },
+      "Children": [{ "Name": "AmmoClassStripe", "ClassName": "CylinderHandleAdornment" }]
     }
   ]
 }

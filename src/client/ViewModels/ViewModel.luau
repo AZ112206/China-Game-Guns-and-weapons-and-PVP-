@@ -241,7 +241,13 @@ function ViewModel.Show(equipped: Tool)
 	table.insert(gunParts, { part = handleCopy, relative = CFrame.identity })
 
 	local meshCopy = mesh:Clone()
-	meshCopy:ClearAllChildren()
+	-- Keep the two gun markers: first-person effects must originate from the
+	-- visible viewmodel, not from its hidden third-person counterpart.
+	for _, child in meshCopy:GetChildren() do
+		if not (child:IsA("Attachment") and (child.Name == "MuzzleAttachment" or child.Name == "EjectAttachment")) then
+			child:Destroy()
+		end
+	end
 	meshCopy.Anchored = true
 	meshCopy.CanCollide = false
 	meshCopy.CanQuery = false
@@ -331,6 +337,38 @@ function ViewModel.GetMuzzle(): CFrame?
 		return first.part.CFrame
 	end
 	return nil
+end
+
+-- True only when this weapon's viewmodel is currently visible. Missing
+-- attachments are returned as nil so the caller can report them explicitly.
+function ViewModel.GetShotAttachments(gunName: string): (boolean, CFrame?, CFrame?)
+	local camera = workspace.CurrentCamera
+	if not (tool and tool.Name == gunName and model and camera and model.Parent == camera) then
+		return false, nil, nil
+	end
+	local mesh = model:FindFirstChild("geometry_0")
+	local sourceMesh = tool:FindFirstChild("geometry_0")
+	local function syncMarker(name: string): Attachment?
+		local source = sourceMesh and sourceMesh:FindFirstChild(name)
+		local copy = mesh and mesh:FindFirstChild(name)
+		if not (mesh and source and source:IsA("Attachment")) then
+			if copy then copy:Destroy() end
+			return nil
+		end
+		if not (copy and copy:IsA("Attachment")) then
+			if copy then copy:Destroy() end
+			copy = source:Clone()
+			if not copy then return nil end
+			copy.Parent = mesh
+		end
+		(copy :: Attachment).CFrame = source.CFrame
+		return copy :: Attachment
+	end
+	local muzzle = syncMarker("MuzzleAttachment")
+	local eject = syncMarker("EjectAttachment")
+	return true,
+		if muzzle and muzzle:IsA("Attachment") then muzzle.WorldCFrame else nil,
+		if eject and eject:IsA("Attachment") then eject.WorldCFrame else nil
 end
 
 return ViewModel

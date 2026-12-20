@@ -52,7 +52,17 @@ local function makeEmitter(part: Instance, texture: string, props: EmitterProps)
 	for key, value in props do
 		target[key] = value
 	end
-	emitter.Parent = part
+	if part:IsA("BasePart") and part.Name == "MuzzleFX" then
+		local origin = part:FindFirstChild("MuzzleOrigin")
+		if not origin then
+			origin = Instance.new("Attachment")
+			origin.Name = "MuzzleOrigin"
+			origin.Parent = part
+		end
+		emitter.Parent = origin
+	else
+		emitter.Parent = part
+	end
 	return emitter
 end
 
@@ -104,9 +114,14 @@ local function drawTracer(from: Vector3, to: Vector3)
 	beam.Parent = startPart
 
 	task.delay(TRACER_FADE, function()
-		local tween = TweenService:Create(beam, TweenInfo.new(TRACER_FADE, Enum.EasingStyle.Linear), {
-			Transparency = fadeSequence(1),
-		})
+		if not beam.Parent then return end
+		local fade = Instance.new("NumberValue")
+		fade.Value = 0.15
+		fade.Parent = startPart
+		fade.Changed:Connect(function(value)
+			beam.Transparency = fadeSequence(value)
+		end)
+		local tween = TweenService:Create(fade, TweenInfo.new(TRACER_FADE, Enum.EasingStyle.Linear), { Value = 1 })
 		tween:Play()
 	end)
 	destroyLater(startPart, TRACER_CLEANUP)
@@ -114,8 +129,8 @@ local function drawTracer(from: Vector3, to: Vector3)
 end
 
 -- Flash plus smoke on one part facing down the shot direction.
-local function drawMuzzleFX(muzzlePos: Vector3, direction: Vector3, blackPowder: boolean)
-	local part = makeVFXPart("MuzzleFX", CFrame.lookAt(muzzlePos, muzzlePos + direction))
+local function drawMuzzleFX(muzzleCFrame: CFrame, blackPowder: boolean)
+	local part = makeVFXPart("MuzzleFX", muzzleCFrame)
 	if blackPowder then
 		-- Big warm orange-amber burst with scattered glowing sparks.
 		local flash = makeEmitter(part, TEXTURE_FIRE, {
@@ -142,7 +157,7 @@ local function drawMuzzleFX(muzzlePos: Vector3, direction: Vector3, blackPowder:
 			Lifetime = NumberRange.new(0.15, 0.3),
 			Speed = NumberRange.new(20, 40),
 			SpreadAngle = Vector2.new(40, 40),
-			Gravity = 15,
+			Acceleration = Vector3.new(0, -15, 0),
 			Drag = 3,
 		}):Emit(12)
 		-- Thick billowing gray-white cloud drifting slowly upward.
@@ -230,7 +245,7 @@ local function makeImpactEmitter(part: Part, hitType: string): number
 			Lifetime = NumberRange.new(0.25, 0.45),
 			Speed = NumberRange.new(8, 14),
 			SpreadAngle = Vector2.new(35, 35),
-			Gravity = 30,
+			Acceleration = Vector3.new(0, -30, 0),
 			Drag = 1,
 		}):Emit(12)
 		return 0.45
@@ -248,7 +263,7 @@ local function makeImpactEmitter(part: Part, hitType: string): number
 			Lifetime = NumberRange.new(0.2, 0.4),
 			Speed = NumberRange.new(18, 32),
 			SpreadAngle = Vector2.new(45, 45),
-			Gravity = 25,
+			Acceleration = Vector3.new(0, -25, 0),
 			Drag = 2,
 		}):Emit(18)
 		return 0.4
@@ -293,13 +308,25 @@ local function drawImpactFX(tracerEnd: Vector3, direction: Vector3, hitType: str
 end
 
 local MuzzleFX = {}
+local shotFrames: { [number]: { GunName: string, Muzzle: CFrame?, Eject: CFrame? } } = {}
+
+function MuzzleFX.SaveShot(shotId: number, gunName: string, muzzle: CFrame?, eject: CFrame?)
+	shotFrames[shotId] = { GunName = gunName, Muzzle = muzzle, Eject = eject }
+	task.delay(10, function()
+		shotFrames[shotId] = nil
+	end)
+end
 
 -- payload arrives from the server's GunFX RemoteEvent broadcast:
 function MuzzleFX.GunFX(payload: {
+	GunName: string?,
+	ShooterUserId: number?,
+	ShotId: number?,
 	MuzzlePos: Vector3, -- world muzzle position
 	MuzzleCFrame: CFrame?, -- world muzzle CFrame for the Live Round (nil = skipped)
 	EjectCFrame: CFrame?, -- world eject port CFrame for the casing (nil = skipped)
 	TracerEnd: Vector3, -- world impact/end point
+	ImpactPos: Vector3?, -- first impact, which may be a later shotgun pellet
 	AmmoClass: string?, -- "Pistol" | "Rifle" | "Shotgun" (nil = no ammo FX)
 	HitType: string?, -- "Dust" | "Wood" | "Metal" | "Character" (nil = no surface hit)
 	PowderType: string, -- "BlackPowder" | "Smokeless"
@@ -309,11 +336,26 @@ function MuzzleFX.GunFX(payload: {
 	if typeof(payload) ~= "table" then
 		return
 	end
-	local muzzlePos = payload.MuzzlePos
+	local gunName = if type(payload.GunName) == "string" then payload.GunName else "<unknown>"
+	local muzzleCFrame = payload.MuzzleCFrame
+	local ejectCFrame = payload.EjectCFrame
+	if payload.ShooterUserId == Players.LocalPlayer.UserId and type(payload.ShotId) == "number" then
+		local snapshot = shotFrames[payload.ShotId]
+		shotFrames[payload.ShotId] = nil
+		if snapshot and snapshot.GunName == gunName then
+			muzzleCFrame, ejectCFrame = snapshot.Muzzle, snapshot.Eject
+		end
+	end
 	local tracerEnd = payload.TracerEnd
-	if typeof(muzzlePos) ~= "Vector3" or typeof(tracerEnd) ~= "Vector3" then
+	if typeof(muzzleCFrame) ~= "CFrame" then
+		warn("[MuzzleFX] Gun " .. gunName .. ": missing MuzzleAttachment WorldCFrame")
 		return
 	end
+	if typeof(tracerEnd) ~= "Vector3" then
+		warn("[MuzzleFX] Gun " .. gunName .. ": missing first-pellet TracerEnd")
+		return
+	end
+	local muzzlePos = muzzleCFrame.Position
 	local blackPowder = payload.PowderType == "BlackPowder"
 	local hitType: string? = payload.HitType
 	if type(hitType) ~= "string" then
@@ -326,21 +368,23 @@ function MuzzleFX.GunFX(payload: {
 
 	local offset = tracerEnd - muzzlePos
 	local distance = offset.Magnitude
-	local direction = if distance > 0.001 then offset / distance else Vector3.new(0, 0, -1)
+	local direction = if distance > 0.001 then offset / distance else muzzleCFrame.LookVector
 
-	drawMuzzleFX(muzzlePos, direction, blackPowder)
+	drawMuzzleFX(muzzleCFrame, blackPowder)
 	if distance >= 1 then
 		drawTracer(muzzlePos, tracerEnd)
 	end
 	if hitType ~= nil then
-		drawImpactFX(tracerEnd, direction, hitType, victimName)
+		local impactPos = if typeof(payload.ImpactPos) == "Vector3" then payload.ImpactPos else tracerEnd
+		drawImpactFX(impactPos, direction, hitType, victimName)
 	end
 
 	-- The Live Round flight visual and Spent Casing ejection, if this gun
 	-- config carries an ammo class and the server found its attachments.
 	AmmoFX.ShotFX({
-		MuzzleCFrame = payload.MuzzleCFrame,
-		EjectCFrame = payload.EjectCFrame,
+		GunName = gunName,
+		MuzzleCFrame = muzzleCFrame,
+		EjectCFrame = ejectCFrame,
 		TracerEnd = tracerEnd,
 		AmmoClass = payload.AmmoClass,
 	})

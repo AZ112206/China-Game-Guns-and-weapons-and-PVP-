@@ -8,6 +8,41 @@ its Roblox tool under `src/shared/WeaponConfigs/Pistols`, `Rifles`, or
 configuration scripts in the gun folders use a different format and may
 contain different stats; they are not loaded by the registry.
 
+## Studio attachment calibration
+
+All 12 registered guns require manual verification against their actual meshes;
+no automatic placement is claimed to be precise. Work in **Studio edit mode**
+on the original gun instances (for example, in `Workspace.GunPickups`), not
+playtest copies. These gun meshes are Studio-owned, not supplied by Rojo.
+
+1. For each gun, inspect its direct `geometry_0` MeshPart. Using Studio's normal
+	attachment editing tools, manually position and orient its existing direct
+	children `MuzzleAttachment` and `EjectAttachment` on the actual barrel and
+	ejection point. If missing, create the named Attachments yourself. Set the
+	muzzle's LookVector forward along the barrel, the eject's LookVector to the
+	gun's right, and both UpVectors toward the gun's up direction. Inspect each
+	mesh visually; the script cannot validate the physical placement or axes.
+2. Select one or more gun Tools, Models, or their `geometry_0` MeshParts in
+	Explorer. Paste the entire `scripts/calibrate_gun_attachments.luau` into the
+	Studio Command Bar and run it. It records existing local frames only; it
+	never creates or moves attachments. Fix any warnings and repeat as needed.
+3. Check Output for `[GunCalibration]` paths, mesh IDs, reference sizes, local
+	CFrames, failures, and totals; then **save the Studio place**. Attributes and
+	attachments persist in that place, not in this Rojo repository. Recalibrate
+	after changing a mesh, its size nonuniformly, or either attachment.
+
+The runtime `[GunAttachmentAudit]` reports verification and restores missing or
+drifted offsets from the stored attributes, including after uniform scaling,
+only when the mesh ID and reference size match. Attestation is not proof of
+correct alignment. The `scripts/add_gun_attachments.luau` audit can also report
+existing status; neither audit replaces manual inspection.
+
+Live-round and spent-casing effects use the actual ammunition masters under
+`src/shared/WeaponConfigs/Ammunition` (replicated as
+`ReplicatedStorage.Shared.WeaponConfigs.Ammunition`), not the gun meshes.
+At startup, `[AmmoTemplates]` logs each master's path and measured
+`GetExtentsSize()`; check Output for those logs and any warnings.
+
 ## Getting Started
 To build the place from scratch, use:
 
