@@ -422,8 +422,11 @@ local function arrangeLongGunRow(): ()
 			end
 		end
 		if templates:FindFirstChild(config.ToolName) then
-			local slotCFrame = CFrame.new(Vector3.new(
-				rowStartX + slotIndex * RACK_SPACING, RACK_ORIGIN.Y + 10, rowZ))
+			-- Slot Y rides on RACK_ORIGIN (0), not a raised value: the landing
+		-- probe only snaps placements that are below its landing point, so a
+		-- raised slot Y would let a small-offset template float unsupported.
+		local slotCFrame = CFrame.new(Vector3.new(
+			rowStartX + slotIndex * RACK_SPACING, RACK_ORIGIN.Y, rowZ))
 			if spawnPickup(config.ToolName, slotCFrame) then
 				table.insert(spawned, config.DisplayName)
 			else
@@ -439,7 +442,6 @@ local function arrangeLongGunRow(): ()
 		print(string.format("[GunService] Long-gun row: placed %d gun(s) starting right of x=%.1f at z=%.1f (spacing %.1f): ",
 			#spawned, rowStartX, rowZ, RACK_SPACING) .. table.concat(spawned, ", "))
 	end
-end
 end
 
 -- Dying would otherwise delete carried guns for good, so they fall as pickups.
